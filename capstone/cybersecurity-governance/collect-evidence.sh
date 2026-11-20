@@ -20,7 +20,7 @@ fi
 mkdir -p "$OUT"
 
 cleanup() {
-  local pod_ref namespace pod cleanup_failures=0 remaining
+  local pod_ref namespace pod cleanup_failures=0 remaining pod_state
   [[ "$CLEANED" == true ]] && return
   for pod_ref in "${TEMP_PODS[@]}"; do
     IFS='/' read -r namespace pod <<<"$pod_ref"
@@ -29,17 +29,18 @@ cleanup() {
       cleanup_failures=$((cleanup_failures + 1))
       continue
     fi
-    remaining=10
+    remaining=25
     while (( remaining > 0 )); do
-      if ! kubectl get pod "$pod" -n "$namespace" --ignore-not-found \
-        -o name >>"$OUT/cleanup.txt" 2>&1; then
+      pod_state="$(kubectl get pod "$pod" -n "$namespace" --ignore-not-found \
+        -o name 2>>"$OUT/cleanup.txt")"
+      if (( $? != 0 )); then
         cleanup_failures=$((cleanup_failures + 1))
         break
       fi
-      if ! kubectl get pod "$pod" -n "$namespace" --ignore-not-found \
-        -o name 2>/dev/null | grep -q .; then
+      if [[ -z "$pod_state" ]]; then
         break
       fi
+      printf '%s\n' "$pod_state" >>"$OUT/cleanup.txt"
       sleep 1
       remaining=$((remaining - 1))
     done
@@ -233,8 +234,51 @@ fi
 
 CHECKOV_BIN="${CHECKOV_BIN:-$HOME/cybersecurity-governance-venv/bin/checkov}"
 if [[ -x "$CHECKOV_BIN" ]]; then
-  run_capture "Kubernetes manifest policy scan" "$OUT/checkov-manifests.txt" \
-    "$CHECKOV_BIN" -d "$REPO_ROOT/manifests" --framework kubernetes
+  CHECKOV_RAW="$OUT/.checkov-raw.json"
+  CHECKOV_SUMMARY="$OUT/checkov-manifests-summary.json"
+  timeout --signal=TERM --kill-after=5 "$(remaining_seconds)" "$CHECKOV_BIN" \
+    -d "$REPO_ROOT/manifests" --framework kubernetes --output json \
+    >"$CHECKOV_RAW" 2>"$OUT/checkov.log"
+  CHECKOV_RC=$?
+  if python3 - "$CHECKOV_RAW" "$CHECKOV_SUMMARY" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    report = json.load(source)
+results = report.get("results", {})
+summary = report.get("summary", {})
+safe = {
+    "scanner": "Checkov",
+    "version": summary.get("checkov_version", "unknown"),
+    "passed_checks": len(results.get("passed_checks", [])),
+    "failed_checks": len(results.get("failed_checks", [])),
+    "skipped_checks": len(results.get("skipped_checks", [])),
+    "failed_check_ids": sorted({
+        finding.get("check_id", "unknown")
+        for finding in results.get("failed_checks", [])
+    }),
+}
+with open(sys.argv[2], "w", encoding="utf-8") as output:
+    json.dump(safe, output, indent=2)
+    output.write("\n")
+PY
+  then
+    rm -f "$CHECKOV_RAW"
+    if (( CHECKOV_RC != 0 )); then
+      FAILURES=$((FAILURES + 1))
+      printf 'Kubernetes manifest policy scan: completed with findings (exit %s); sanitized summary at %s\n' \
+        "$CHECKOV_RC" "$CHECKOV_SUMMARY" >>"$OUT/summary.txt"
+    else
+      printf 'Kubernetes manifest policy scan: completed; sanitized summary at %s\n' \
+        "$CHECKOV_SUMMARY" >>"$OUT/summary.txt"
+    fi
+  else
+    rm -f "$CHECKOV_RAW"
+    FAILURES=$((FAILURES + 1))
+    printf 'Kubernetes manifest policy scan: unable to parse scanner report; see checkov.log\n' \
+      >>"$OUT/summary.txt"
+  fi
 else
   printf 'NOT RUN: Checkov not found at %s; install it in the course virtualenv.\n' \
     "$CHECKOV_BIN" >"$OUT/checkov-manifests.NOT-RUN.txt"
