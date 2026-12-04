@@ -65,13 +65,20 @@ Do not use `kubectl get secret -o yaml` in evidence or terminal recordings.
 ## 3. Collect audit evidence
 
 Record a baseline image tag before remediation. The collector needs the
-pre-remediation image as `CYBER_IMAGE_BEFORE`; it reads the live image from the
-Flask Deployment for the after scan.
+pre-remediation image as `CYBER_IMAGE_BEFORE`; by default it reads the live
+image from the Flask Deployment for the after scan. For an un-deployed
+candidate, explicitly set `CYBER_IMAGE_AFTER` to its local image tag. A
+candidate scan is not evidence that the candidate has been deployed.
 
 ```bash
 export CYBER_IMAGE_BEFORE='week-2-flask:<recorded-before-tag>'
 ./capstone/cybersecurity-governance/collect-evidence.sh
 ```
+
+For example, the authoring run used the existing `week-2-flask:latest` image
+as the before image and a separately built `week-2-flask:cybersecurity-after-20261119`
+candidate as the after image. That candidate has not been rolled out to the
+cluster.
 
 The script writes all output under
 `capstone/cybersecurity-governance/evidence/<UTC timestamp>/`. A non-zero exit

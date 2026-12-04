@@ -202,7 +202,7 @@ else
   FAILURES=$((FAILURES + 1))
 fi
 
-run_scanner "Live-image vulnerability scan" "$OUT/trivy-image-after.json" trivy \
+run_scanner "After-image vulnerability scan" "$OUT/trivy-image-after.json" trivy \
   trivy image --scanners vuln --format json --output "$OUT/trivy-image-after.json" \
   --timeout 90s --exit-code 0 "$IMAGE_AFTER"
 run_scanner "Manifest configuration scan" "$OUT/trivy-manifests.json" trivy \
