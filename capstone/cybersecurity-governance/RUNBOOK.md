@@ -1,12 +1,26 @@
 # Cybersecurity Governance Runbook
 
-This runbook explains how to start, check, troubleshoot, and collect security
-evidence for Team 5's Shared VM (RHEL) and its `team-5` k3d cluster. It is
-written for the course lab, not for production.
+This runbook explains how to check, run, troubleshoot, and collect security
+evidence from Team 5's pre-provisioned virtual machine running Red Hat
+Enterprise Linux (RHEL). The VM is expected to already have the course tools
+and services downloaded or installed. Run the commands in a terminal on that
+VM, from this repository's root directory; do not run them on your local
+workstation.
 
-Run commands as the normal course user. Do not use `sudo`, Ansible, or OpenTofu
-on the Shared VM for these procedures. The Kubernetes manifests contain sample
-lab credentials. Do not use this setup with production data or real customer
+This runbook is for the course lab, not for production. The workflow uses the
+existing shared server and free CLI tools; it does not require paid services
+or an additional server.
+
+It covers the Team 5 Shared VM (RHEL) workflow only. Do not use its RHEL
+package, k3d, image, port, or Flask ServiceAccount instructions on a Local VM.
+For Local VM differences, follow the Local VM notes in
+[`docs/README.md`](docs/README.md) and the course guide.
+
+Run routine lab commands as the normal course user; do not run deployment or
+evidence commands with `sudo`. Ansible and OpenTofu are not used on the Shared
+VM. The one-time Docker group setup below is a host-administration exception
+for an authorized VM owner/admin. The Kubernetes manifests contain sample lab
+credentials. Do not use this setup with production data or real customer
 credentials.
 
 ## 1. In plain language: what is running?
@@ -36,25 +50,181 @@ The evidence collector checks the live cluster and scans images, manifests,
 and Git history. It records reports; it does not fix issues or deploy a new
 application image for you.
 
-## 2. Before you start
+## 2. Connect to the VM and check prerequisites
 
-Run the following from the repository root. The repository root is the folder
-that contains `manifests/`, `week-2/`, and `capstone/`.
+Log in to the provisioned RHEL VM with your course account, then open a
+terminal and change to the repository root: the folder that contains
+`manifests/`, `week-2/`, and `capstone/`. If the repository is already on the
+VM, use its existing working copy; do not clone a second copy just to run the
+scripts. If it is not present, clone it and enter the repository directory:
 
 ```bash
+git clone https://github.com/iiogbeid-dev/inet4031-team-5.git
+cd inet4031-team-5
+```
+
+For an existing checkout, change to its actual path before running any
+relative paths. For example, if it is under your home directory:
+
+```bash
+cd "$HOME/inet4031-team-5"
+pwd
+test -f week-2/docker-compose.yml &&
+  test -f week-5/pq.sh &&
+  test -d manifests &&
+  test -d capstone/cybersecurity-governance
+```
+
+`pwd` should end in `inet4031-team-5`, and the `test` commands should complete
+without an error. If your checkout is elsewhere, substitute its actual path.
+Do not run the procedures from your home directory unless that is the
+repository root.
+
+### 2.1 Install host packages (VM administrator only)
+
+The course Shared VM is normally pre-provisioned. A course user must not run
+these system-wide installation commands; if a required tool is missing, ask
+the VM/course administrator. The following is for an authorized administrator
+preparing a RHEL VM. Confirm the VM's supported RHEL version and architecture
+before installing packages.
+
+Docker is the container runtime required by k3d. `kubectl` and `k3d` manage the
+local Kubernetes cluster; `git`, `curl`, `wget`, `jq`, and Python support the
+repository and evidence workflow:
+
+```bash
+sudo dnf install -y dnf-plugins-core git curl wget jq python3 python3-pip
+sudo dnf config-manager --add-repo \
+  https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+
+sudo tee /etc/yum.repos.d/kubernetes.repo >/dev/null <<'EOF'
+[kubernetes]
+name=Kubernetes
+baseurl=https://pkgs.k8s.io/core:/stable:/v1.35/rpm/
+enabled=1
+gpgcheck=1
+gpgkey=https://pkgs.k8s.io/core:/stable:/v1.35/rpm/repodata/repomd.xml.key
+EOF
+sudo dnf install -y kubectl
+
+case "$(uname -m)" in
+  x86_64) K3D_ARCH=amd64 ;;
+  aarch64) K3D_ARCH=arm64 ;;
+  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+K3D_VERSION=v5.9.0
+curl -fL \
+  "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-${K3D_ARCH}" \
+  -o /tmp/k3d
+sudo install -m 0755 /tmp/k3d /usr/local/bin/k3d
+rm /tmp/k3d
+```
+
+Run the Checkov setup below as each course user (without `sudo`) from the
+repository root:
+
+```bash
+python3 -m venv "$HOME/cybersecurity-governance-venv"
+"$HOME/cybersecurity-governance-venv/bin/pip" install \
+  -r capstone/cybersecurity-governance/requirements.txt
+```
+
+The Python virtual environment installs Checkov without modifying system
+Python. This setup does not add course users to the `docker` group. That group
+grants effectively root-level VM access, so the administrator must follow the
+access-control guidance below and grant access only when authorized. Trivy,
+gitleaks, and kube-score are separate evidence-scanning tools; use the
+course-approved versions/installers for those tools rather than substituting
+unverified packages.
+
+The Flask, PostgreSQL, and nginx services are not installed as host packages:
+Flask dependencies are installed in the application image by
+[`week-2/app/Dockerfile`](../../week-2/app/Dockerfile), and PostgreSQL and
+nginx run as Kubernetes workloads from `manifests/`.
+
+After provisioning, verify the host tools and Docker access:
+
+```bash
+command -v git docker k3d kubectl jq
+"$HOME/cybersecurity-governance-venv/bin/checkov" --version
+docker info
+```
+
+```bash
+cat /etc/redhat-release
 pwd
 git status --short
+command -v git docker k3d kubectl jq trivy gitleaks kube-score
+"$HOME/cybersecurity-governance-venv/bin/checkov" --version
+docker info
 kubectl config current-context
 k3d cluster list
 ```
 
-- `pwd` should end with `inet4031-team-5`.
+- Confirm the OS is RHEL and `pwd` is the repository root. If you have not
+  already changed directories, use `cd /path/to/inet4031-team-5`, replacing
+  the path with the actual location on the VM.
 - `git status --short` shows files changed in your working copy. Review these
   before collecting evidence so you know which code and manifests you are
   testing.
+- The `command -v` check should locate the installed command-line tools.
+  Checkov is expected in the course user's virtual environment shown above.
+  `docker info` verifies that Docker is running and accessible to your user;
+  k3d needs access to the Docker daemon.
 - `kubectl config current-context` tells you which Kubernetes cluster your
   commands will affect. For this runbook it should be `k3d-team-5`.
 - `k3d cluster list` shows whether the Team 5 cluster already exists.
+
+Routine lab procedures assume the tools are already installed on the VM. Do
+not download or install packages, use system `pip`, or run Ansible or OpenTofu
+as a course user. If a required tool is absent or inaccessible, stop and
+contact the VM/course administrator. A missing scanner must be reported as not
+run, not as a passing check.
+
+If `docker info` reports permission denied for `/var/run/docker.sock`, stop:
+k3d cannot inspect or create the cluster until the account has Docker access.
+If you own/administer the VM and are authorized to grant your account access,
+run this one-time setup as your normal login user:
+
+```bash
+getent group docker || sudo groupadd docker
+sudo usermod -aG docker "$USER"
+```
+
+Log out of the VM completely and log back in so the new group membership
+applies. Verify access:
+
+```bash
+id -nG
+ls -l /var/run/docker.sock
+docker info
+```
+
+The `docker` group should appear in `id -nG`, and the socket should allow
+members of its group to connect. Docker group membership grants effectively
+root-level control of the VM; add only trusted accounts. Do not use
+`chmod 666` on the socket or run Docker/k3d with `sudo`. If you are not
+authorized to change VM access, ask the VM administrator to perform this setup.
+Run all remaining lab commands as your normal user.
+
+If `kubectl config current-context` says no context is set, that is a separate
+Kubernetes configuration issue and may simply mean this account has not yet
+created or selected a Team 5 cluster context. Resolve Docker access first.
+Then check `k3d cluster list`. If `team-5` exists but its context is missing,
+merge the cluster's kubeconfig and select it:
+
+```bash
+k3d kubeconfig merge team-5 --kubeconfig-switch-context
+kubectl config current-context
+```
+
+If the cluster does not exist, follow [Section 3.1](#31-create-the-cluster-only-if-it-does-not-exist)
+only if you are authorized to create it. Do not continue to `kubectl apply` or
+run the evidence collector until `docker info` works and the active context is
+`k3d-team-5`.
 
 If `kubectl` points to another team's or an unrelated cluster, stop. Do not
 apply manifests or run the collector against it. Select the Team 5 context:
@@ -64,22 +234,139 @@ kubectl config use-context k3d-team-5
 kubectl config current-context
 ```
 
-Check tool versions against [`TOOL-VERSIONS.txt`](TOOL-VERSIONS.txt) and the
-capstone guide's Tools Available section. Trivy, gitleaks, kube-score, Checkov,
-jq, kubectl, Docker, and k3d are expected on the course VM. Install Checkov
-only in the documented user virtualenv; never use system pip. If a scanner
-is missing or cannot run, record that it was not run; do not report a pass.
+Check available tool versions against
+[`TOOL-VERSIONS.txt`](TOOL-VERSIONS.txt) and the capstone guide's Tools
+Available section. Version differences are possible; record the versions
+actually used for your evidence run.
 
-## 3. Start or rebuild the lab
+For the Shared VM, verify the full scanner/tool set without installing
+system-wide packages:
+
+```bash
+git --version
+docker --version
+k3d version
+kubectl version --client
+jq --version
+trivy --version
+gitleaks version
+kube-score version
+"$HOME/cybersecurity-governance-venv/bin/checkov" --version
+```
+
+If a command is missing, stop and contact the TA or VM administrator. Do not
+install Lynis or other host-audit tools on the shared machine. Record the
+versions actually used in [`TOOL-VERSIONS.txt`](TOOL-VERSIONS.txt); do not
+copy versions from another VM. When you intentionally rebuild the Python
+virtual environment, update [`requirements.txt`](requirements.txt) from that
+environment only after reviewing the resulting package list.
+
+### 2.2 Confirm course prerequisites and service health
+
+Before collecting audit evidence, confirm that the relevant course controls
+and services are in place:
+
+- Week 7: Flask's `flask-app` ServiceAccount, workload SecurityContext, and
+  NetworkPolicies are applied.
+- Week 6: the Trivy CI workflow and default-branch protection are configured.
+- Week 5: Prometheus is running in the `monitoring` namespace.
+- Weeks 2 and 3: the Flask app and Team 5 k3d cluster are available.
+
+Run the Shared VM checks from the repository root. Team 5's Compose port is
+8085, the k3d application port is 8095, and the Prometheus port-forward is
+9095:
+
+```bash
+docker compose -f week-2/docker-compose.yml ps
+curl -i http://localhost:8085/health
+k3d cluster list
+kubectl get nodes
+kubectl get pods -A
+kubectl get networkpolicy -n default
+kubectl get serviceaccount flask-app -n default
+curl -i http://localhost:8095/health
+```
+
+If Compose reports that `week-2/docker-compose.yml` cannot be found, you are
+not in the repository root. Change to the directory containing `week-2/`,
+`manifests/`, and `capstone/`, then rerun the checks. If the Compose stack is
+required for your course checkpoint but is stopped, start it from the
+repository root:
+
+```bash
+docker compose -f week-2/docker-compose.yml up -d --build
+docker compose -f week-2/docker-compose.yml ps
+curl -i http://localhost:8085/health
+```
+
+Compose is separate from the k3d application. If the Compose stack is not part
+of the current VM setup, record that and use the Kubernetes health check as the
+application check. If `kubectl get pods -A` shows only `kube-system`, the
+cluster is healthy but its application workloads (and likely Week 5
+monitoring) have not been deployed. Follow Sections 3.2-3.3 to restore the
+application. Complete the course Week 5 monitoring setup before running the
+Prometheus check. Fix unhealthy workloads before scanning; scans of a broken
+or incomplete deployment are not proof that the intended controls work.
+
+Use these symptoms to distinguish the failures:
+
+- `docker compose` says the Compose file cannot be found, or `./week-5/pq.sh`
+  says the file does not exist: the shell is not at the repository root. Change
+  directories and rerun the `pwd` and `test -f` checks above.
+- `curl` to port `8085` is refused: the Compose stack is not listening. Start
+  it with the Compose command above only if that stack is required for your
+  course checkpoint.
+- Nodes are `Ready`, but `kubectl get pods -A` lists only `kube-system`, or
+  `kubectl get serviceaccount flask-app -n default` returns `NotFound`: the
+  cluster exists but the application manifests have not been applied. Build
+  and import the Flask image, then apply `manifests/` as described in
+  Sections 3.2-3.3.
+- `curl` to port `8095` returns an empty reply or cannot connect: check that
+  the Flask, database, and nginx Deployments are ready and that the `flask`,
+  `db`, and `nginx` Services have endpoints (Section 4). A ready k3d node by
+  itself does not mean the application is deployed.
+- The `monitoring` namespace or `prometheus-server` Service is missing:
+  complete the course Week 5 monitoring setup. The `week-5/pq.sh` script only
+  queries Prometheus; it does not install or start it.
+
+Check Prometheus in a separate terminal. Keep the port-forward in the
+foreground, and stop it with Ctrl+C after the query:
+
+```bash
+kubectl get pods -n monitoring
+kubectl port-forward -n monitoring svc/prometheus-server 9095:80
+```
+
+In another terminal:
+
+```bash
+PROM_URL=http://localhost:9095 ./week-5/pq.sh 'up'
+```
+
+The query should return a result. If it does not, troubleshoot monitoring
+before treating its control evidence as complete.
+
+## 3. Start or rebuild the lab (only when needed)
+
+If the Team 5 cluster and application are already running and your goal is
+only to check the application or collect evidence, do not recreate the cluster,
+rebuild the image, or reapply manifests. Continue to
+[Section 4](#4-check-that-the-application-works) or
+[Section 5](#5-collect-security-evidence). Use the setup steps below only when
+the cluster or application needs to be started or rebuilt.
 
 ### 3.1 Create the cluster only if it does not exist
 
 If `k3d cluster list` already shows `team-5`, do not create another cluster.
-If it does not exist, create it with the Team 5 settings:
+If it does not exist, first verify that the current VM user can access Docker,
+then create it with the Team 5 settings. The `&&` operators prevent k3d from
+running without Docker access and prevent context selection if cluster creation
+fails:
 
 ```bash
+docker info >/dev/null &&
 k3d cluster create team-5 --agents 2 --port "8095:80@loadbalancer" \
-  --k3s-arg "--disable=traefik@server:0" --subnet 100.97.5.0/24
+  --k3s-arg "--disable=traefik@server:0" --subnet 100.97.5.0/24 &&
 kubectl config use-context k3d-team-5
 ```
 
@@ -87,6 +374,12 @@ The command creates a server node and two agent nodes. The port option forwards
 VM port `8095` to the cluster's HTTP load balancer on port `80`. Traefik is
 disabled because this lab uses its configured nginx ingress/service path. The
 subnet reserves the Team 5 cluster's network range.
+
+The `portmapping ... defaulting` message from k3d is informational. If
+`docker info` or cluster creation reports permission denied for
+`/var/run/docker.sock`, stop and follow the Docker-access instructions in
+[Section 2](#2-connect-to-the-vm-and-check-prerequisites); the cluster was not
+created, so its `k3d-team-5` context will not exist yet.
 
 Wait for the cluster to answer before continuing:
 
@@ -97,11 +390,12 @@ kubectl get nodes
 The nodes should eventually show `Ready`. If the cluster cannot be reached,
 check the VM and current context under [Cluster is unavailable](#cluster-is-unavailable).
 
-### 3.2 Build and import the Flask image
+### 3.2 Build and import the Flask image, if needed
 
 Kubernetes runs container images; it does not build the image from the source
 folder. Build the image on the VM, then copy it into the `team-5` cluster so
-the cluster can start it:
+the cluster can start it. Skip this step if the required image is already
+available in the cluster and the Flask Deployment is healthy:
 
 ```bash
 docker build --network host -t week-2-flask:latest week-2/app
@@ -124,7 +418,21 @@ you need to compare a candidate with the running version.
 ### 3.3 Apply the Kubernetes configuration
 
 From the repository root, apply the manifests and wait for each application
-workload to become ready:
+workload to become ready. The manifest directory includes the Flask Deployment
+and Service, PostgreSQL, nginx, the ServiceAccount/RBAC, and NetworkPolicies.
+Before applying, confirm that the checkout has the complete Flask resources
+and does not contain the obsolete patch fragment:
+
+```bash
+test -f manifests/flask-deployment.yaml
+test -f manifests/flask-service.yaml
+test ! -e manifests/flask-securitycontext-patch.yaml
+```
+
+If any check fails, stop and update the VM checkout with the current
+repository changes. Do not bypass Kubernetes validation with `--validate=false`:
+the patch fragment is not a Kubernetes object, and disabling validation does
+not create the missing Flask Deployment.
 
 ```bash
 kubectl apply -f manifests/
@@ -300,6 +608,113 @@ path and control status accurate. A missing report, unrun scanner, or
 candidate-only scan is not proof that the control passed. The collector
 records evidence but does not automatically change the control matrix or risk
 register.
+
+### 5.4 Complete the audit workflow
+
+Use the following sequence to turn scan output into reviewable audit evidence:
+
+1. **Check the control matrix.** It must contain at least 15 CIS-style
+   checkable controls spanning image, repository, Kubernetes workload, RBAC,
+   network, and process. Each row needs an ID, description, `Pass`, `Fail`, or
+   `Accepted Risk` status, and a real evidence file path. Do not leave a
+   placeholder path such as `evidence/README.md` as the sole proof for a
+   control.
+2. **Write down predictions before testing.** The collector's eight RBAC
+   expectations are:
+
+   | Identity | Check | Expected |
+   |---|---|---|
+   | `system:serviceaccount:default:flask-app` | `get configmaps` | `yes` |
+   | `system:serviceaccount:default:flask-app` | `list configmaps` | `yes` |
+   | `system:serviceaccount:default:flask-app` | `get secrets` | `no` |
+   | `system:serviceaccount:default:flask-app` | `get pods` | `no` |
+   | `system:serviceaccount:default:flask-app` | `create configmaps` | `no` |
+   | `system:serviceaccount:default:default` | `get configmaps` | `no` |
+   | `system:serviceaccount:default:default` | `get secrets` | `no` |
+   | `system:serviceaccount:default:default` | `get pods` | `no` |
+
+   Compare each prediction with `rbac-checks.txt`. A mismatch is a result to
+   investigate, not a pass. The two negative network tests must also be
+   predicted: a non-Flask pod in `default` and a pod in another namespace
+   should both resolve the database Service but fail to connect to
+   `db.default.svc.cluster.local:5432`. The Flask-to-database positive control
+   must succeed, otherwise the negative tests are inconclusive.
+3. **Compare image scans.** Open `trivy-image-before.json` and
+   `trivy-image-after.json` in the same evidence directory. Count HIGH and
+   CRITICAL findings without filtering out unfixed findings:
+
+   ```bash
+   EVIDENCE_DIR=capstone/cybersecurity-governance/evidence/<UTC-timestamp>
+   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+     "$EVIDENCE_DIR/trivy-image-before.json"
+   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+     "$EVIDENCE_DIR/trivy-image-after.json"
+   ```
+
+   Replace the placeholder with the folder created by this run. Reduce the
+   HIGH/CRITICAL count by at least one when a reasonable fix exists, rebuild
+   and scan a distinct candidate tag, or document why no finding could be
+   fixed.
+   Record every remaining CRITICAL finding in [`risk-register.md`](risk-register.md).
+   A candidate-only scan does not prove that the candidate is deployed.
+4. **Review secrets and configuration findings.** The collector runs
+   redacted gitleaks against the full Git history, Trivy against the tracked
+   Kubernetes manifests, Checkov against the manifests, and kube-score against
+   live workloads when available. The final gitleaks review must have zero
+   unresolved findings. Rotate a real exposed credential; removing it from
+   the latest file is not sufficient. Document false positives without copying
+   secret values. Triage HIGH/CRITICAL image findings and configuration
+   findings as fixed, accepted with an owner and rationale, or confirmed false
+   positives.
+5. **Verify governance files.** Maintain at least eight scored risks in
+   [`risk-register.md`](risk-register.md), with likelihood and impact each
+   from 1 to 5, score equal to their product, a Harborlight role as owner, and
+   treatment/status. Keep three one-page policies under
+   [`policies/`](policies/) (access control, network security, and
+   vulnerability/secrets handling are present). Each policy should state
+   purpose/scope, rules, owner and responsibilities, how controls verify
+   compliance, exceptions, and a review date. Connect its rules to control IDs
+   and evidence paths.
+6. **Time and inspect the repeatable run.** With `CYBER_IMAGE_BEFORE` set to
+   the recorded pre-remediation tag, run the collector from the repository
+   root and capture the shell timing output:
+
+   ```bash
+   set -o pipefail
+   { time ./capstone/cybersecurity-governance/collect-evidence.sh; } 2>&1 \
+     | tee /tmp/cyber-evidence-run.log
+   ```
+
+   The collector writes its own elapsed seconds and five-minute result in
+   `summary.txt`. After the run, copy the timing log into that run's directory:
+
+   ```bash
+   cp /tmp/cyber-evidence-run.log \
+     capstone/cybersecurity-governance/evidence/<UTC-timestamp>/timing.txt
+   ```
+
+   Replace the placeholder with the new directory named by the collector.
+   Check the exit status, every `NOT RUN` entry, and cleanup results. A new
+   timestamped folder under five minutes is required, but a successful run
+   alone does not mean every control passed.
+7. **Finalize evidence.** Update each matrix row only after checking its
+   evidence from this run. Keep the full-history gitleaks report redacted, link
+   each control to its specific output file, and ensure the risk register and
+   policies agree with the findings. Include CI/branch-protection evidence for
+   the process control; the collector does not verify GitHub rulesets or
+   pull-request checks. From the repository root, inspect the ruleset and a
+   reviewed pull request with GitHub CLI:
+
+   ```bash
+   gh auth status
+   gh api repos/iiogbeid-dev/inet4031-team-5/rulesets \
+     --jq '.[] | "\(.id) \(.name) \(.enforcement)"'
+   gh pr checks <reviewed-PR-number>
+   ```
+
+   Save the relevant output in the evidence directory and confirm the PR checks
+   passed and the default-branch ruleset is enforced. Never commit unredacted
+   secrets or raw output that may contain secret values.
 
 ## 6. Routine checks
 
