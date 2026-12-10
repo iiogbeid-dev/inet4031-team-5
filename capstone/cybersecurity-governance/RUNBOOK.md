@@ -148,7 +148,7 @@ nginx run as Kubernetes workloads from `manifests/`.
 After provisioning, verify the host tools and Docker access:
 
 ```bash
-command -v git docker k3d kubectl jq
+command -v git docker k3d kubectl helm jq
 "$HOME/cybersecurity-governance-venv/bin/checkov" --version
 docker info
 ```
@@ -157,7 +157,7 @@ docker info
 cat /etc/redhat-release
 pwd
 git status --short
-command -v git docker k3d kubectl jq trivy gitleaks kube-score
+command -v git docker k3d kubectl helm jq trivy gitleaks kube-score
 "$HOME/cybersecurity-governance-venv/bin/checkov" --version
 docker info
 kubectl config current-context
@@ -247,6 +247,7 @@ git --version
 docker --version
 k3d version
 kubectl version --client
+helm version --short
 jq --version
 trivy --version
 gitleaks version
@@ -254,12 +255,14 @@ kube-score version
 "$HOME/cybersecurity-governance-venv/bin/checkov" --version
 ```
 
-If a command is missing, stop and contact the TA or VM administrator. Do not
-install Lynis or other host-audit tools on the shared machine. Record the
-versions actually used in [`TOOL-VERSIONS.txt`](TOOL-VERSIONS.txt); do not
-copy versions from another VM. When you intentionally rebuild the Python
-virtual environment, update [`requirements.txt`](requirements.txt) from that
-environment only after reviewing the resulting package list.
+If a command is missing, stop and contact the TA or VM administrator. Helm is
+required to install the Week 5 Prometheus chart; do not install it
+system-wide on the shared machine. Do not install Lynis or other host-audit
+tools there. Record the versions actually used in
+[`TOOL-VERSIONS.txt`](TOOL-VERSIONS.txt); do not copy versions from another
+VM. When you intentionally rebuild the Python virtual environment, update
+[`requirements.txt`](requirements.txt) from that environment only after
+reviewing the resulting package list.
 
 ### 2.2 Confirm course prerequisites and service health
 
@@ -276,11 +279,22 @@ Run the Shared VM checks from the repository root. Team 5's Compose port is
 8085, the k3d application port is 8095, and the Prometheus port-forward is
 9095:
 
+Check the cluster API first:
+
+```bash
+k3d cluster list
+kubectl get nodes
+```
+
+Proceed with the Kubernetes checks below only when `team-5` shows `1/1`
+server and `kubectl get nodes` succeeds with the nodes `Ready`. If the server
+shows `0/1` or `kubectl` reports a connection error, stop and follow
+[Cluster is unavailable](#cluster-is-unavailable). Do not use the application
+port check to diagnose a stopped Kubernetes API server.
+
 ```bash
 docker compose -f week-2/docker-compose.yml ps
 curl -i http://localhost:8085/health
-k3d cluster list
-kubectl get nodes
 kubectl get pods -A
 kubectl get networkpolicy -n default
 kubectl get serviceaccount flask-app -n default
@@ -329,17 +343,58 @@ Use these symptoms to distinguish the failures:
   complete the course Week 5 monitoring setup. The `week-5/pq.sh` script only
   queries Prometheus; it does not install or start it.
 
-Check Prometheus in a separate terminal. Keep the port-forward in the
-foreground, and stop it with Ctrl+C after the query:
+#### Install or restore Prometheus
+
+Only run Helm after `kubectl get nodes` succeeds and the Team 5 API is
+reachable. If the `monitoring` namespace or `prometheus-server` Service is
+missing, install the project's Prometheus chart from the repository root.
+[`week-5/prometheus-values.yaml`](../../week-5/prometheus-values.yaml) is
+written for the `prometheus-community/prometheus` chart version `29.35.0`; do
+not substitute the different `kube-prometheus-stack` chart with this values
+file.
 
 ```bash
-kubectl get pods -n monitoring
+helm version --short
+helm repo add prometheus-community \
+  https://prometheus-community.github.io/helm-charts --force-update
+helm repo update
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --namespace monitoring \
+  --create-namespace \
+  --version 29.35.0 \
+  --values week-5/prometheus-values.yaml \
+  --wait \
+  --timeout 10m
+```
+
+Wait for the server and verify the Service and configuration exist:
+
+```bash
+kubectl rollout status deployment/prometheus-server -n monitoring \
+  --timeout=300s
+kubectl get pods,services -n monitoring
+kubectl get configmap prometheus-server -n monitoring
+```
+
+The shared-VM chart settings disable persistent storage, so Prometheus history
+is lost if its pod or cluster is removed. Do not install Prometheus while the
+Team 5 API server is stopped. If Helm reports a release or chart error, capture
+the message and ask the VM/course administrator; do not delete the namespace
+or cluster as a troubleshooting shortcut.
+
+#### Verify Prometheus
+
+Keep the port-forward in a separate terminal in the foreground, and stop it
+with Ctrl+C after the query:
+
+```bash
 kubectl port-forward -n monitoring svc/prometheus-server 9095:80
 ```
 
-In another terminal:
+In another terminal, from the repository root:
 
 ```bash
+kubectl get pods -n monitoring
 PROM_URL=http://localhost:9095 ./week-5/pq.sh 'up'
 ```
 
@@ -494,45 +549,153 @@ That command can print credentials.
 
 ## 5. Collect security evidence
 
-### 5.1 Understand the before and after images
+### 5.1 Step-by-step: collect and compare image scans
 
-The image scan compares two image tags:
+The collector writes a Trivy before-image report and an after-image report into
+the same timestamped evidence folder. The **before image** must be the exact
+tag recorded before remediation. The **after image** is the live Flask
+Deployment's tag unless you explicitly provide a candidate tag with
+`CYBER_IMAGE_AFTER`. A candidate report proves only that the image was scanned;
+it does not prove that the candidate is deployed.
 
-- **Before image**: the recorded image from before remediation. The collector
-  requires this as `CYBER_IMAGE_BEFORE`.
-- **After image**: by default, the image tag currently configured on the live
-  Flask Deployment.
-- **Candidate image**: an image built for testing but not yet deployed. To scan
-  one, set `CYBER_IMAGE_AFTER` to its tag. A candidate scan only proves that
-  image was scanned; it does not prove that the candidate is running.
+1. **Confirm the cluster and app are ready.** Run this from the repository
+   root. Do not start a scan against an unavailable cluster or an unready
+   Flask Deployment:
 
-Use the exact tags that were built/imported or recorded. Do not guess the
-baseline tag. If you did not record the before image, state that the comparison
-cannot be made rather than inventing a baseline.
+   ```bash
+   kubectl config current-context
+   kubectl get nodes
+   kubectl rollout status deployment/flask --timeout=120s
+   kubectl get deployment flask -n default \
+     -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}'
+   ```
 
-For example, set the before tag and run the collector:
+   Confirm the context is `k3d-team-5`, the nodes are `Ready`, and the Flask
+   rollout succeeds. The final command prints the currently configured image
+   tag. If the Deployment is missing, restore the app in Sections 3.2-3.3
+   before continuing.
 
-```bash
-export CYBER_IMAGE_BEFORE='week-2-flask:<recorded-before-tag>'
-./capstone/cybersecurity-governance/collect-evidence.sh
-```
+2. **Choose and verify the before-image tag.** The November 20 evidence run
+   recorded `week-2-flask:latest` as its baseline, with Trivy image ID
+   `sha256:d3b3291deb3258af59968e0933cf46a54532ceaa6395fb074a02ba7a10067787`.
+   Your VM's current `week-2-flask:latest` ID (`sha256:d3b329...`) is
+   different, so do not use or retag that image as the baseline. First check
+   whether the exact recorded image is still available:
 
-Replace `<recorded-before-tag>` with the real tag; the angle-bracketed text is
-an instruction placeholder, not a literal tag. `export` makes the variable
-available to the collector running in this terminal. It remains set in this
-terminal until you close it or change it.
+   ```bash
+   docker image inspect sha256:d3b3291deb3258af59968e0933cf46a54532ceaa6395fb074a02ba7a10067787 \
+     --format '{{.Id}}'
+   ```
 
-To compare a candidate image that has not been deployed:
+   If that succeeds and returns the recorded ID, create the run-specific
+   alias and verify it:
 
-```bash
-export CYBER_IMAGE_AFTER='week-2-flask:<candidate-tag>'
-./capstone/cybersecurity-governance/collect-evidence.sh
-```
+   ```bash
+   docker tag docker image inspect sha256:d3b3291deb3258af59968e0933cf46a54532ceaa6395fb074a02ba7a10067787 \
+     --format '{{.Id}}' \
+     week-2-flask:cybersecurity-before-20261209
+   export CYBER_IMAGE_BEFORE='week-2-flask:cybersecurity-before-20261209'
+   docker image inspect "$CYBER_IMAGE_BEFORE" --format '{{.Id}}'
+   ```
 
-The authoring run used the existing `week-2-flask:latest` image as the before
-image and a separately built `week-2-flask:cybersecurity-after-20261119`
-candidate as the after image. That candidate has not been rolled out to the
-cluster. Do not treat that example as evidence from a later run.
+   If the exact image is unavailable, do not substitute the current `latest`
+   or invent a baseline. Leave `CYBER_IMAGE_BEFORE` unset; the collector will
+   mark the before scan `NOT RUN`, and no before/after comparison can be
+   claimed.
+
+3. **Choose the after image.** To compare against the image currently
+   configured on the live Deployment, clear any candidate override:
+
+   ```bash
+   unset CYBER_IMAGE_AFTER
+   ```
+
+   For this run, the remediation candidate is tagged
+   `week-2-flask:cybersecurity-after-20261209`. Build it from the application
+   directory and verify the tag:
+
+   ```bash
+   export CYBER_IMAGE_AFTER='week-2-flask:cybersecurity-after-20261209'
+   docker build --network host -t "$CYBER_IMAGE_AFTER" week-2/app
+   docker image inspect "$CYBER_IMAGE_AFTER" --format '{{.Id}}'
+   ```
+
+   Docker images are local to the Docker host. If running on the VM, build
+   this candidate there; a tag created in VS Code or another host is not
+   automatically available. Do not reuse the before tag: the two reports
+   must identify separate image contents. A candidate does not need to be
+   imported into k3d just to scan it; import it only if you later intend to
+   deploy or run it in the cluster. Trivy scans the host image directly. Use
+   a new date-specific tag for any later run rather than overwriting evidence
+   from this run.
+
+4. **Run the collector once for both reports.** Keep both image variables in
+   the same terminal. From the repository root, run:
+
+   ```bash
+   ./capstone/cybersecurity-governance/collect-evidence.sh
+   ```
+
+   The collector creates a new UTC-timestamped directory under
+   `capstone/cybersecurity-governance/evidence/`; it does not overwrite prior
+   runs. It records the resolved tags in `image-targets.txt`, the before scan
+   in `trivy-image-before.json`, and the after scan in
+   `trivy-image-after.json`. If using the live Deployment as the after image,
+   `image-targets.txt` should say that tag. If using a candidate, it should
+   identify the candidate and explicitly note that it is not asserted to be
+   deployed.
+
+5. **Confirm both reports exist and refer to the intended tags.** Use the
+   timestamp directory printed/created by this invocation:
+
+   ```bash
+   EVIDENCE_DIR=capstone/cybersecurity-governance/evidence/<UTC-timestamp>
+   cat "$EVIDENCE_DIR/image-targets.txt"
+   test -s "$EVIDENCE_DIR/trivy-image-before.json"
+   test -s "$EVIDENCE_DIR/trivy-image-after.json"
+   ```
+
+   Replace the placeholder with this run's directory. If either report is
+   absent, or the tags are wrong or identical when a remediation comparison is
+   intended, do not claim a comparison. Check `summary.txt` and the matching
+   `*.NOT-RUN.txt` or log files, correct the input, then make a new run rather
+   than editing old evidence.
+
+6. **Count and inspect HIGH/CRITICAL findings in both reports.** Use the same
+   evidence directory for each command:
+
+   ```bash
+   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+     "$EVIDENCE_DIR/trivy-image-before.json"
+   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+     "$EVIDENCE_DIR/trivy-image-after.json"
+   ```
+
+   Then inspect the finding IDs, packages, installed versions, and available
+   fixed versions:
+
+   ```bash
+   jq -r '.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL") | [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion, (.FixedVersion // "no fix listed")] | @tsv' \
+     "$EVIDENCE_DIR/trivy-image-before.json"
+   jq -r '.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL") | [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion, (.FixedVersion // "no fix listed")] | @tsv' \
+     "$EVIDENCE_DIR/trivy-image-after.json"
+   ```
+
+   Compare both the counts and the specific findings. The goal is to reduce
+   the HIGH/CRITICAL count by at least one when a reasonable fix exists. If
+   there were no fixable findings, document why. Track every remaining
+   CRITICAL finding in [`risk-register.md`](risk-register.md); document other
+   findings as fixed, accepted with an owner and rationale, or confirmed false
+   positives. Do not use `--ignore-unfixed` to make the before count look
+   smaller.
+
+7. **Preserve evidence and update the control.** Keep the JSON reports
+   unchanged in the timestamped folder. After reviewing the output, update the
+   image-control row in [`controls.csv`](controls.csv) with that specific
+   before/after evidence and an accurate status. A successful Trivy command
+   does not mean zero findings: the collector uses `--exit-code 0`, so the
+   reports themselves determine the result. A candidate scan alone does not
+   prove that the candidate is running in Kubernetes.
 
 ### 5.2 What the collector does
 
@@ -639,24 +802,13 @@ Use the following sequence to turn scan output into reviewable audit evidence:
    should both resolve the database Service but fail to connect to
    `db.default.svc.cluster.local:5432`. The Flask-to-database positive control
    must succeed, otherwise the negative tests are inconclusive.
-3. **Compare image scans.** Open `trivy-image-before.json` and
-   `trivy-image-after.json` in the same evidence directory. Count HIGH and
-   CRITICAL findings without filtering out unfixed findings:
-
-   ```bash
-   EVIDENCE_DIR=capstone/cybersecurity-governance/evidence/<UTC-timestamp>
-   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
-     "$EVIDENCE_DIR/trivy-image-before.json"
-   jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
-     "$EVIDENCE_DIR/trivy-image-after.json"
-   ```
-
-   Replace the placeholder with the folder created by this run. Reduce the
-   HIGH/CRITICAL count by at least one when a reasonable fix exists, rebuild
-   and scan a distinct candidate tag, or document why no finding could be
-   fixed.
-   Record every remaining CRITICAL finding in [`risk-register.md`](risk-register.md).
-   A candidate-only scan does not prove that the candidate is deployed.
+3. **Compare image scans.** Follow the detailed image-tag, report-validation,
+   HIGH/CRITICAL count, and finding-review steps in
+   [Section 5.1](#51-step-by-step-collect-and-compare-image-scans). Reduce
+   the count by at least one when a reasonable fix exists, or document why no
+   finding could be fixed. Record every remaining CRITICAL finding in
+   [`risk-register.md`](risk-register.md). A candidate-only scan does not
+   prove that the candidate is deployed.
 4. **Review secrets and configuration findings.** The collector runs
    redacted gitleaks against the full Git history, Trivy against the tracked
    Kubernetes manifests, Checkov against the manifests, and kube-score against
@@ -808,16 +960,88 @@ resources. Preserve the DB PersistentVolumeClaim (PVC) and its volume data.
 Check the cluster, context, and course VM before changing anything:
 
 ```bash
+docker info
 k3d cluster list
+kubectl config current-context
+kubectl config view --minify \
+  -o 'jsonpath={.clusters[0].cluster.server}{"\n"}'
+kubectl get nodes
+```
+
+If `kubectl` reports `connection refused` or cannot download the OpenAPI
+schema from an endpoint such as `https://0.0.0.0:<port>`, the Kubernetes API
+server is unreachable. This is not a manifest-validation problem. Do not use
+`--validate=false`; `kubectl` still needs a working API server to apply
+resources.
+
+If `k3d cluster list` shows `team-5` but its server is stopped, start that
+existing cluster:
+
+```bash
+k3d cluster start team-5
+```
+
+Whether the cluster was already running or you just started it, refresh the
+kubeconfig and verify that the API is reachable:
+
+```bash
+k3d kubeconfig merge team-5 --kubeconfig-switch-context
 kubectl config current-context
 kubectl get nodes
 ```
 
-If the Team 5 cluster must be recreated, use the exact cluster command in
-[Section 3.1](#31-create-the-cluster-only-if-it-does-not-exist), then rebuild
-and import the image and apply `manifests/`. Recreating a cluster does not
-restore persistent database contents or Prometheus history. Restore data only
-through the course's approved backup process.
+Only run `k3d cluster start` when the cluster exists but is stopped. If the
+cluster is reported running and the refreshed kubeconfig still cannot reach
+the API, stop and contact the VM/course administrator with the cluster status,
+current context, and API endpoint. Do not delete or recreate the cluster to
+fix a connection error; recreation can lose database data and Prometheus
+history.
+
+If starting the server fails with Docker `Address already in use`, the server
+is still stopped and Kubernetes will remain unreachable. This indicates a
+Docker network or host-port conflict; collect read-only diagnostics and ask
+the VM/course administrator to resolve it:
+
+```bash
+docker ps -a --filter name=k3d-team-5
+docker network ls
+docker inspect --format '{{json .NetworkSettings.Networks}}' \
+  k3d-team-5-server-0
+ss -ltn
+```
+
+Do not delete Docker networks or containers, run `docker system prune` or
+`docker network prune`, or change the cluster subnet as a workaround. Other
+course workloads may depend on those resources.
+
+#### Destructive recovery: recreate the Team 5 cluster
+
+Recreation is a last resort, not the first fix for a stopped API server. It
+deletes the Team 5 cluster and its Kubernetes resources, including workloads,
+Secrets, and persistent-volume claims; assume database contents and Prometheus
+history will be lost. Do not proceed unless you are authorized to remove this
+team's cluster and the course administrator has confirmed the required backup
+or accepted the data loss. Never use `k3d cluster delete --all`.
+
+If recreation is approved, delete only the named Team 5 cluster, verify it is
+gone, then create it again with the standard Team 5 settings:
+
+```bash
+k3d cluster delete team-5
+k3d cluster list
+docker info >/dev/null &&
+k3d cluster create team-5 --agents 2 --port "8095:80@loadbalancer" \
+  --k3s-arg "--disable=traefik@server:0" --subnet 100.97.5.0/24
+k3d kubeconfig merge team-5 --kubeconfig-switch-context
+kubectl get nodes
+```
+
+Wait for the server and both agents to become `Ready` before restoring the
+application. Then follow Sections 3.2-3.3 to build/import the image and apply
+the manifests; redo the course Week 5 monitoring setup separately. If cluster
+creation still reports `Address already in use`, stop and ask the VM/course
+administrator to resolve the host network conflict. Do not prune or manually
+delete Docker networks or volumes.
 
 ## 8. Clean rebuild and evidence integrity
 
