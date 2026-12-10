@@ -363,11 +363,28 @@ Track-specific items:
 - The evidence collection script (and, optionally, a CI job that runs the cheap scans)
 ## Discussion (add to Google Doc)
  
-1. Elena asks, "Does a clean scan mean we are secure?" Using your own results, explain what your scans can and cannot tell an auditor.
-2. Which finding did you choose to accept rather than fix? Who at Harborlight should sign off on that decision, and why them?
-3. Your control matrix has a `Fail` row you could not fix before the deadline. How would you present it to the auditor so that it builds trust instead of destroying it?
-4. Where does "shift left" (scanning in CI) end and "evidence for an auditor" begin? What does a CI check give you that a one-time scan does not?
-5. Marcus says the platform cannot slow down releases. Which of your checks would you make a blocking gate, which would only warn, and why?
+## Discussion Questions
+
+1. Does a clean scan mean we are secure?
+
+A clean scan does not mean we are secure. It just means that the tool didnt find any issues. An example is our Gitleaks scan identified 10 findings, but after reviewing them, only two were actual exposures. This shows why it is important to look at the results ourselves and not rely on security tools.
+
+2. Which finding did you choose to accept rather than fix? Who should sign off on that decision?
+
+We chose to accept the risk of running our environment on a single VM. If the VM goes down, our entire application could become unavailable. Given our budget and the scope of the project, adding more infrastructure isn't necessary. Marcus Reyes, should sign off on this decision because it involves costs and business operations.
+
+3. How would you present a failed control to the auditor?
+
+We would be transparent about why the control failed and what we are doing to solve it. Being honest about our findings shows that we understand the risks and have a plan to solve them.
+
+4. Where does shift left end and evidence for an auditor begin?
+
+Shift left is about catching security issues earlier in the development process. Running security checks allows us to see new issues whenever changes are made. Our evidence collection script allows us to generate updated reports that an auditor can review.
+
+5. Which checks would you make a blocking gate, and which would only warn?
+
+We would block changes that introduce exposed credentials, critical vulnerabilities, or security misconfigurations. Lower-severity findings and already accepted risks could generate warnings. We want to maintain a secure environment without slowing down development.
+
 ## Getting Help
  
 Clarifications go to the TA or professor. There is no wiki for this track, so ask early rather than guessing what a requirement means.
