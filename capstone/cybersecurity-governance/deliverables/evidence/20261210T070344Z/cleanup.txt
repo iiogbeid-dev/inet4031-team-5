@@ -1,0 +1,55 @@
+pod "cyber-evidence-default-3581700" deleted from default namespace
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+pod/cyber-evidence-default-3581700
+Timed out waiting for pod default/cyber-evidence-default-3581700 deletion.
+pod "cyber-evidence-other-3581700" deleted from cyber-evidence-3581700 namespace
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+pod/cyber-evidence-other-3581700
+Timed out waiting for pod cyber-evidence-3581700/cyber-evidence-other-3581700 deletion.
+namespace "cyber-evidence-3581700" deleted

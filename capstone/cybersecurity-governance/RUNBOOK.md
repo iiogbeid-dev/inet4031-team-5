@@ -215,6 +215,66 @@ Host package installation is an administrator task; see
 
 ## 3. Demo step 1: Environment Checkpoint
 
+Prepare the application and monitoring service before running the checkpoint.
+If they are already healthy, skip directly to Section 3.3. These commands
+assume the active context is `k3d-team-5` and the `team-5` cluster is running.
+
+### 3.1 Deploy the application if needed
+
+If the Flask, database, or nginx workloads are missing or unhealthy, build and
+import the Flask image, then apply the application and security manifests from
+the repository root. The Deployment manifest should use the same image tag;
+the current Team 5 manifest uses `week-2-flask:latest`.
+
+```bash
+kubectl config current-context
+kubectl get nodes
+docker build --network host -t week-2-flask:latest week-2/app
+k3d image import week-2-flask:latest -c team-5
+kubectl apply -f manifests/
+kubectl rollout status deployment/flask --timeout=120s
+kubectl rollout status deployment/db --timeout=120s
+kubectl rollout status deployment/nginx --timeout=120s
+curl -i http://localhost:8095/health
+```
+
+Confirm the context is `k3d-team-5` before applying anything. If the image
+already exists and the workloads are healthy, do not rebuild or reapply them.
+For the full rebuild procedure and troubleshooting, see Sections 6.3-6.4.
+
+### 3.2 Install Prometheus if needed
+
+Check whether the Prometheus Service already exists:
+
+```bash
+kubectl get pods,services -n monitoring
+```
+
+If `prometheus-server` is missing, install the project's chart from the
+repository root. Run Helm only after `kubectl get nodes` succeeds:
+
+```bash
+helm version --short
+helm repo add prometheus-community \
+  https://prometheus-community.github.io/helm-charts --force-update
+helm repo update
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --namespace monitoring \
+  --create-namespace \
+  --version 29.35.0 \
+  --values week-5/prometheus-values.yaml \
+  --wait \
+  --timeout 10m
+kubectl rollout status deployment/prometheus-server -n monitoring \
+  --timeout=300s
+kubectl get pods,services -n monitoring
+```
+
+Do not install a second chart if Prometheus is already running. For chart
+details and troubleshooting, see Section 6.5.
+
+### 3.3 Run the Environment Checkpoint
+
 Run the checkpoint script from the repository root. It is read-only, prints
 PASS/FAIL for each check, and saves the output to
 `capstone/cybersecurity-governance/evidence/env-checkpoint-<UTC timestamp>.txt`:
@@ -231,7 +291,7 @@ ServiceAccount, and `/health` returning HTTP 200 on port `8095`. The script
 stops with exit code 2 if kubectl points at any cluster other than
 `k3d-team-5`; fix that with [Section 2.2](#22-point-kubectl-at-the-team-5-cluster).
 
-### 3.1 What the checkpoint covers, and the manual equivalent
+### 3.4 What the checkpoint covers, and the manual equivalent
 
 Before collecting audit evidence, confirm that the relevant course controls
 and services are in place:
@@ -307,11 +367,11 @@ Use these symptoms to distinguish the failures:
   `db`, and `nginx` Services have endpoints (Section 4.1). A ready k3d node by
   itself does not mean the application is deployed.
 - The `monitoring` namespace or `prometheus-server` Service is missing:
-  complete the course Week 5 monitoring setup. The `week-5/pq.sh` script only
-  queries Prometheus; it does not install or start it.
+  follow Section 3.2. The `week-5/pq.sh` script only queries Prometheus; it
+  does not install or start it.
 
 
-### 3.2 Verify Prometheus
+### 3.5 Verify Prometheus
 
 Keep the port-forward in a separate terminal in the foreground, and stop it
 with Ctrl+C after the query:
@@ -331,7 +391,7 @@ The query should return a result. If it does not, troubleshoot monitoring
 before treating its control evidence as complete.
 
 If the `monitoring` namespace or `prometheus-server` Service is missing, install
-it with [Section 6.5](#65-install-prometheus).
+it with [Section 3.2](#32-install-prometheus-if-needed).
 
 
 ## 4. Demo step 2: Show the solution works

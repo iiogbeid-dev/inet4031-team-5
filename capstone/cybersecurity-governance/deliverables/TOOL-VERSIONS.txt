@@ -1,0 +1,57 @@
+Cybersecurity Governance Track - tool versions
+Environment: Team 5 RHEL Shared VM (caps-inet4031-dev-app-02) / k3d cluster team-5
+
+Verified 2026-11-21 by Sadiq Mohamud. Every scanner ran as a normal student
+user (no sudo). Raw command output: evidence/tool-versions-20261121-2031.txt
+
+Scanners:
+  Trivy:      0.76.2
+  gitleaks:   8.30.1
+  kube-score: 1.20.0 (commit 81371e9f53b633bec69423fc298295bd71bd869a)
+  Checkov:    3.4.3 (user virtualenv ~/cybersecurity-governance-venv;
+              exact Python package set pinned in requirements.txt)
+
+Platform:
+  kubectl client: v1.35.5 (Kustomize v5.7.1)
+  k3d:            v5.9.0 (embedded k3s v1.35.5-k3s1)
+  Kubernetes:     v1.35.5+k3s1, 3 nodes Ready
+  Docker:         29.10.0, build fdd4b8e
+  jq:             1.6
+  Git:            2.52.0
+  Python:         3.9.25
+  Ansible:        core 2.14.18 (reference only; not run on the Shared VM)
+  OpenTofu:       v1.13.9 (reference only; not run on the Shared VM)
+
+History:
+  2026-11-19 (authoring): Trivy 0.76.2 and Checkov 3.4.3 worked. gitleaks
+    existed at /usr/local/bin/gitleaks but was not executable by students
+    ("Permission denied"), and kube-score was not installed. Raw output:
+    evidence/tool-presence-20261119-2008.txt and
+    evidence/tool-versions-20261119-2025.txt
+  2026-11-21: gitleaks was executable and kube-score was installed on the
+    Shared VM. All four scanners verified (versions above).
+
+Other environments:
+  A local RHEL 9 dry-run VM used on 2026-12-09 reported Trivy 0.77.0 in its
+  scan output. If a final evidence run comes from a VM other than the Shared
+  VM, re-run the version commands on that VM and record the results here.
+
+Re-check (from the repository root):
+  trivy --version; gitleaks version; kube-score version
+  ~/cybersecurity-governance-venv/bin/checkov --version
+  kubectl version --client; k3d version; docker --version
+
+December 10, 2026 - VM recheck (Ajibola Ogunbanwo):
+
+  Trivy:      0.77.0
+  gitleaks:   8.30.1
+  kube-score: 1.20.0
+  kubectl:    v1.35.5
+  k3d:        v5.9.0
+  Docker:     29.10.1
+
+We checked our tool versions again and noticed that Trivy and
+Docker had been updated. Checkov wasn't available in my virtual
+environment, which explains why it didn't run during our latest
+evidence collection. The required version is still documented
+in requirements.txt.
