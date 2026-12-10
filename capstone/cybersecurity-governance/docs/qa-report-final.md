@@ -1,200 +1,144 @@
 # QA Report: Final Sprint, Cybersecurity and Governance
 
-| | |
+| Field | Details |
 |---|---|
-| **Section** | Shared VM (team ___) / Local VM |
-| **Test author(s)** | ______________________ (Shared VM: QA) |
-| **Tester** | ______________________ (Local VM: you are author and tester) |
-| **Commit tested** | `git rev-parse --short HEAD` = ________ |
-| **Dates** | Cases written: ________ Cases run: ________ |
-
-## How to use this report
-
-1. **Write the test cases first,** in Week 11, before the work they test exists. A test written after the fact tends to test what was built instead of what was asked for.
-2. **Write the expected result before you run anything.** If the actual result surprises you, that is a finding, not a typo to fix.
-3. **Paste real output or point to an evidence file.** "Works" is not a result. A command and its output is.
-4. **Cover every success criterion with at least one case,** and include at least one negative test (something that must fail or be blocked) and the rebuild proof of life.
-5. **Re-run every case in Week 13** on the rebuilt VM and update the status. A case that passed only on the old VM is a rebuild gap.
-
-If your team replaced a criterion through [MAKE-IT-YOURS](https://github.com/INET4031-Labs/inet4031-capstone-guide/blob/main/MAKE-IT-YOURS.md), test the replacement instead, and link the approved design brief.
-
----
+| Team | Team 5 |
+| Environment | Shared RHEL VM |
+| Kubernetes context | k3d-team-5 |
+| QA lead | Obehi |
+| Tester | Ajibola Ogunbanwo |
+| Commit tested | c277ce8 |
+| Date tested | December 10, 2026 |
 
 ## Test Cases
 
-Copy the block for each new case. Six slots are a starting point, not a limit.
-
-<details>
-<summary>Example of a filled-in case (delete when you start)</summary>
-
-**TC-00: Web containers do not run as root**
+### TC-01: Control Matrix
 
 | Field | Value |
 |---|---|
 | Criterion | 1 |
-| Steps | Read the security context of the running `web` (Local VM) or Flask (Shared VM) Deployment with `kubectl get deploy ... -o jsonpath=...` |
-| Expected (written before running) | `runAsNonRoot` is true and the user ID is not 0; matches the C-01 row in `controls.csv` |
-| Actual | See `capstone/cybersecurity-governance/evidence/<file>`; summary: ... |
+| Expected | At least 15 controls with documented statuses and evidence |
+| Actual | 17 controls: 12 Pass and 5 Fail |
+| Status | Pass for documentation structure |
+| Evidence | controls.csv |
+
+We reviewed our control matrix and confirmed that every control had an evidence reference. After running the security checks again, we updated four controls from Fail to Pass based on our RBAC and NetworkPolicy results.
+
+### TC-02: Image and Manifest Scanning
+
+| Field | Value |
+|---|---|
+| Criterion | 2 |
+| Expected | Reduce HIGH and CRITICAL findings by at least one |
+| Actual | 14 fewer findings |
+| Status | Reduction demonstrated |
+| Evidence | evidence/20261210T070344Z/trivy-image-before.json, trivy-image-after.json, trivy-manifests.json |
+
+| Severity | Before | After |
+|---|---:|---:|
+| HIGH | 131 | 118 |
+| CRITICAL | 1 | 0 |
+| Total | 132 | 118 |
+
+We used Trivy to scan our original Flask image and the remediated image. Our total number of HIGH and CRITICAL findings decreased by 10.6%, and we no longer had any CRITICAL findings in the remediated image.
+
+We also completed a scan of our Kubernetes manifests. Although we reduced the number of vulnerabilities, there are still findings that need to be reviewed. The remediated image was scanned separately, and we didn't verify that it was deployed or confirm the original baseline build commit.
+
+### TC-03: Secrets Scanning
+
+| Field | Value |
+|---|---|
+| Criterion | 3 |
+| Expected | Zero unresolved credential exposures |
+| Actual | 10 findings, 8 false positives, 2 confirmed exposures in the original assessment |
+| Status | Fail |
+| Evidence | evidence/gitleaks/README.md, evidence/gitleaks/gitleaks-redacted.json |
+
+We used Gitleaks to scan our Git history for exposed credentials. Two findings were associated with our MinIO and Restic backup credentials. We removed the credential assignments from the current tracked file and documented the findings in our risk register.
+
+However, we haven't verified credential rotation, so this control remains marked as Fail. Our latest scan also returned 10 findings.
+
+### TC-04: RBAC Verification
+
+| Field | Value |
+|---|---|
+| Criterion | 4 |
+| Expected | All eight permission checks match their expected results |
+| Actual | 8 out of 8 passed |
 | Status | Pass |
-| Run on | Original VM, YYYY-MM-DD; rebuilt VM, YYYY-MM-DD |
+| Evidence | evidence/20261210T070344Z/rbac-checks.txt |
 
-</details>
+| ServiceAccount | Action | Resource | Expected | Actual |
+|---|---|---|---|---|
+| flask-app | get | configmaps | yes | yes |
+| flask-app | list | configmaps | yes | yes |
+| flask-app | get | secrets | no | no |
+| flask-app | get | pods | no | no |
+| flask-app | create | configmaps | no | no |
+| default | get | configmaps | no | no |
+| default | get | secrets | no | no |
+| default | get | pods | no | no |
 
-### TC-01: (name your check)
+All eight checks matched our expected results. We confirmed that Flask had access to the required ConfigMaps but couldn't access Secrets or perform unauthorized actions covered by our tests.
 
-| Field | Value |
-|---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
-
-### TC-02: (name your check)
+### TC-05: NetworkPolicy Verification
 
 | Field | Value |
 |---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
+| Criterion | 4 |
+| Expected | Unauthorized workloads cannot connect to the database |
+| Actual | Both unauthorized connections were blocked |
+| Status | Pass |
+| Evidence | evidence/20261210T070344Z/netpol-tests.txt |
 
-### TC-03: (name your check)
+We tested database connectivity from unauthorized pods in two different namespaces. Both connections were refused, while our Flask application was able to connect successfully. This shows that our tested network restrictions worked as expected.
+
+### TC-06: Governance and Evidence Collection
 
 | Field | Value |
 |---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
+| Criterion | 5 |
+| Expected | At least 8 risks, 3 policies, and evidence collection under 5 minutes |
+| Actual | 9 risks, 3 policies, 68 seconds |
+| Status | Partially met |
+| Evidence | risk-register.md, policies/, evidence/20261210T070344Z/summary.txt |
 
-### TC-04: (name your check)
+We documented nine risks and created three security policies covering access control, network security, and vulnerability and secrets management.
 
-| Field | Value |
-|---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
+Our evidence collection script completed in 68 seconds, which was within the five-minute requirement. However, Gitleaks returned findings, Checkov didn't run, and the collector reported other failures. The temporary test resources were successfully removed despite the cleanup timeouts.
 
-### TC-05: (name your check)
+### TC-07: Environment Rebuild
 
-| Field | Value |
-|---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
-
-### TC-06: (name your check)
-
-| Field | Value |
-|---|---|
-| Criterion | |
-| Type | Positive / Negative (must fail or be blocked) / Rebuild |
-| Preconditions | |
-| Steps (exact commands) | |
-| Expected (written before running) | |
-| Actual (output or evidence path) | |
-| Status | [ ] Pass [ ] Fail [ ] Blocked |
-| Run on | Original VM: ____ Rebuilt VM: ____ |
-| Notes | |
-
----
+The tests documented in this report were conducted on our shared VM. We haven't independently verified these results on the rebuilt local VM.
 
 ## Success Criteria Verification
 
-Evidence paths are relative to `capstone/cybersecurity-governance/` and come from [EVIDENCE-CHECKLIST](https://github.com/INET4031-Labs/inet4031-capstone-guide/blob/main/EVIDENCE-CHECKLIST.md). Change a path if your file is named differently.
-
-| Criterion | Evidence | Test case(s) | Met? |
-|---|---|---|---|
-| 1. Control matrix with 15+ controls, each with status and an evidence path | `controls.csv` | | [ ] Yes [ ] No |
-| 2. Image and manifest scans, with HIGH/CRITICAL image findings reduced (before and after) | `evidence/trivy-image-before.json`, `evidence/trivy-image-after.json`, manifest scans | | [ ] Yes [ ] No |
-| 3. Full-history gitleaks report with 0 unresolved findings | `evidence/gitleaks-report.json` | | [ ] Yes [ ] No |
-| 4. 8+ `kubectl auth can-i` checks and 2+ blocked NetworkPolicy tests, all matching written predictions | `evidence/rbac-checks.txt`, `evidence/netpol-tests.txt` | | [ ] Yes [ ] No |
-| 5. Risk register (8+ risks), 3 one-page policies, evidence script under 5 minutes | `risk-register.md`, `policies/`, the script and one timestamped output folder | | [ ] Yes [ ] No |
-
----
-
-## Rebuild Verification (Week 13)
-
-| Check | Result |
+| Criterion | Result |
 |---|---|
-| Rebuild date and VM (new VirtualBox VM, or Shared VM queue slot) | |
-| Started from commit | |
-| Proof of life, Shared VM: The evidence script produces a new timestamped folder; the statuses in `controls.csv` still match what the new evidence shows | [ ] Pass [ ] Fail |
-| Proof of life, Local VM: Same as the Shared VM | [ ] Pass [ ] Fail |
-| Every app change came back (schema, routes, services, images) | [ ] Yes [ ] No |
-| Gaps logged in `capstone/cybersecurity-governance/REBUILD-GAPS.md` and fixed by pull request | ___ gaps found, ___ fixed |
-| All test cases above re-run on the rebuilt VM | [ ] Yes [ ] No |
-
----
-
-## Deliverables Verification
-
-- [ ] Implementation committed under `capstone/cybersecurity-governance/` (merged by pull request)
-- [ ] `capstone/cybersecurity-governance/RUNBOOK.md`: operate, check, and recover
-- [ ] `capstone/cybersecurity-governance/TOOL-VERSIONS.txt` (and `requirements.txt` for Python packages)
-- [ ] `capstone/cybersecurity-governance/ARCHITECTURE.md` with a diagram and a "What we changed and why" section
-- [ ] "How to run this" section in the top-level README
-- [ ] `capstone/cybersecurity-governance/REBUILD-GAPS.md` from the Week 13 rebuild
-- [ ] This QA report, with every case run and signed
-- [ ] Shared VM: `docs/final-sprint-retrospective.md`. Local VM: the Individual Reflection section
-- [ ] `capstone/cybersecurity-governance/DESIGN-BRIEF.md`, only if a criterion was replaced, with the approval noted
-- [ ] Discussion answers in the Google Doc
-- [ ] Final presentation and Week 14 rebuild presentation prepared (live on the Shared VM, recorded on the Local VM)
-- [ ] Track-specific: `controls.csv`
-- [ ] Track-specific: `risk-register.md` and `policies/`
-- [ ] Track-specific: The evidence script and at least one timestamped evidence folder
-
----
+| 15 or more documented security controls | Met for documentation structure |
+| Before and after image scans and manifest scanning | Reduction demonstrated |
+| Zero unresolved secrets | Not met |
+| Eight RBAC checks and two negative network tests | Met on shared VM |
+| Risk register, policies, and evidence collection | Partially met |
 
 ## Rework Required
 
-| # | Failed case or criterion | What is wrong | Fix and owner | Re-test date | Re-test result |
-|---|---|---|---|---|---|
-| 1 | | | | | |
-| 2 | | | | | |
+| Control | Required Action |
+|---|---|
+| C-05 | Review remaining vulnerabilities |
+| C-13 | Rotate exposed credentials and test backup restoration |
+| C-14 | Complete Checkov scanning and review findings |
+| C-15 | Verify branch protection and CI checks |
+| C-17 | Address evidence collection failures |
 
----
+## Conclusion
 
-## Sign-Off
+Overall, our testing showed that we were able to improve the security of our existing environment and provide evidence supporting our controls. We reduced our vulnerability findings, verified access permissions and network restrictions, and documented risks that we weren't able to fully address.
 
-**Overall status:** [ ] All criteria met [ ] Met with documented exceptions [ ] Rework required
+While there are still areas that need improvement, our documentation gives the team and an auditor a better understanding of our current security posture and what needs to be addressed moving forward.
 
-**Exceptions** (criteria not met, and why):
+**Overall status:** Rework required.
 
-```
+**Tested by:** Ajibola Ogunbanwo
 
-```
-
-| Role | Name | Date |
-|---|---|---|
-| Test author | | |
-| Tester (Local VM: same person) | | |
-
-**Notes:** observations about technical quality and, on the Shared VM, team coordination.
+**Date:** December 10, 2026
