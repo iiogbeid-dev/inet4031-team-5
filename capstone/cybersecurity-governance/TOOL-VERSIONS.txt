@@ -1,32 +1,42 @@
-Cybersecurity Governance Track - tool versions observed during authoring
-Date: 2026-11-19
-Environment: Team 5 RHEL Shared VM workspace / k3d cluster
+Cybersecurity Governance Track - tool versions
+Environment: Team 5 RHEL Shared VM (caps-inet4031-dev-app-02) / k3d cluster team-5
 
-Installed and queried:
-  kubectl client: v1.35.5
-  k3d: v5.9.0
-  embedded k3s default: v1.35.5-k3s1
-  Docker: 29.9.3, build 5457199
-  Trivy: 0.76.2
-  Checkov: 3.4.3 (user virtualenv; exact Python package set in requirements.txt)
-  jq: jq-1.6
-  Python: 3.9.25
-  Git: 2.52.0
-  Ansible: core 2.14.18
-  OpenTofu: v1.13.9, linux_amd64
-  Kubernetes cluster: v1.35.5+k3s1 (3 nodes Ready when checked)
+Verified 2026-11-21 by Sadiq Mohamud. Every scanner ran as a normal student
+user (no sudo). Raw command output: evidence/tool-versions-20261121-2031.txt
 
-Unavailable to this user in the authoring workspace:
-  gitleaks: /usr/local/bin/gitleaks exists but is not executable by this user;
-    no version query or full-history result could be produced
-  kube-score: not installed; no version or result claimed
+Scanners:
+  Trivy:      0.76.2
+  gitleaks:   8.30.1
+  kube-score: 1.20.0 (commit 81371e9f53b633bec69423fc298295bd71bd869a)
+  Checkov:    3.4.3 (user virtualenv ~/cybersecurity-governance-venv;
+              exact Python package set pinned in requirements.txt)
 
-Trivy produced before and candidate-after image reports plus a manifest report.
-Checkov produced a sanitized summary (raw output is removed because it may
-include manifest snippets). The live cluster was not changed to use the
-candidate image. A separate clean-VM rebuild has not been run.
+Platform:
+  kubectl client: v1.35.5 (Kustomize v5.7.1)
+  k3d:            v5.9.0 (embedded k3s v1.35.5-k3s1)
+  Kubernetes:     v1.35.5+k3s1, 3 nodes Ready
+  Docker:         29.10.0, build fdd4b8e
+  jq:             1.6
+  Git:            2.52.0
+  Python:         3.9.25
+  Ansible:        core 2.14.18 (reference only; not run on the Shared VM)
+  OpenTofu:       v1.13.9 (reference only; not run on the Shared VM)
 
-The course Shared VM setup is expected to provide the remaining scanners. Run
-their version commands from the track README on the presentation/rebuild VM
-and replace this list with the versions actually used for the final evidence
-run. This file deliberately does not infer a version from a package manifest.
+History:
+  2026-11-19 (authoring): Trivy 0.76.2 and Checkov 3.4.3 worked. gitleaks
+    existed at /usr/local/bin/gitleaks but was not executable by students
+    ("Permission denied"), and kube-score was not installed. Raw output:
+    evidence/tool-presence-20261119-2008.txt and
+    evidence/tool-versions-20261119-2025.txt
+  2026-11-21: gitleaks was executable and kube-score was installed on the
+    Shared VM. All four scanners verified (versions above).
+
+Other environments:
+  A local RHEL 9 dry-run VM used on 2026-12-09 reported Trivy 0.77.0 in its
+  scan output. If a final evidence run comes from a VM other than the Shared
+  VM, re-run the version commands on that VM and record the results here.
+
+Re-check (from the repository root):
+  trivy --version; gitleaks version; kube-score version
+  ~/cybersecurity-governance-venv/bin/checkov --version
+  kubectl version --client; k3d version; docker --version
