@@ -1,0 +1,376 @@
+---
+# This playbook changes a cluster and runs security scans. The course runbook
+# prohibits Ansible on the Shared VM. Use only on a VM where automation is
+# explicitly authorized; the required opt-in is an acknowledgement, not
+# authorization by itself.
+- name: Rebuild and scan the Team 5 governance track
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: false
+
+  vars:
+    repo_root: "{{ lookup('ansible.builtin.env', 'PWD') }}"
+    cluster_name: team-5
+    cluster_context: k3d-team-5
+    app_image: week-2-flask:latest
+    before_image: week-2-flask:before
+    before_dockerfile: "{{ ansible_env.HOME }}/.cache/inet4031-team-5/Dockerfile.before"
+    checkov_bin: "{{ ansible_env.HOME }}/cybersecurity-governance-venv/bin/checkov"
+
+  tasks:
+    - name: Require explicit acknowledgement that this VM permits Ansible
+      ansible.builtin.assert:
+        that:
+          - governance_ansible_authorized | default(false) | bool
+        fail_msg: >-
+          Stopped before making changes. Course instructions prohibit running
+          Ansible on the Shared VM. Run only on a VM where your instructor or
+          administrator has explicitly authorized Ansible.
+
+    - name: Confirm playbook is being run from the repository root
+      ansible.builtin.stat:
+        path: "{{ repo_root }}/week-2/app/Dockerfile"
+      register: app_dockerfile
+
+    - name: Check that the Flask manifest exists
+      ansible.builtin.stat:
+        path: "{{ repo_root }}/manifests/flask-deployment.yaml"
+      register: flask_manifest
+
+    - name: Check whether Checkov is installed
+      ansible.builtin.stat:
+        path: "{{ checkov_bin }}"
+      register: checkov_executable
+
+    - name: Require repository files and source revision
+      ansible.builtin.assert:
+        that:
+          - app_dockerfile.stat.exists
+          - flask_manifest.stat.exists
+        fail_msg: >-
+          Run ansible-playbook from the repository root and ensure the
+          repository includes week-2/app/Dockerfile and the Flask manifest.
+
+    - name: Require the Flask manifest to use the after-image tag
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -Eq
+          - 'image:[[:space:]]*week-2-flask:latest'
+          - "{{ repo_root }}/manifests/flask-deployment.yaml"
+      changed_when: false
+
+    - name: Verify tools supplied by the course environment are available
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          for tool in git docker k3d kubectl helm trivy gitleaks jq kube-score; do
+            command -v "$tool" >/dev/null
+          done
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Verify Docker is accessible
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+      changed_when: false
+
+    - name: Check whether the Team 5 cluster exists
+      ansible.builtin.command:
+        argv:
+          - k3d
+          - cluster
+          - list
+      register: k3d_clusters
+      changed_when: false
+
+    - name: Create the Team 5 cluster if it is missing
+      ansible.builtin.command:
+        argv:
+          - k3d
+          - cluster
+          - create
+          - "{{ cluster_name }}"
+          - --agents
+          - "2"
+          - --port
+          - "8095:80@loadbalancer"
+          - --k3s-arg
+          - "--disable=traefik@server:0"
+          - --subnet
+          - 100.97.5.0/24
+      when: >-
+        (k3d_clusters.stdout_lines
+        | select('match', '^team-5\\s')
+        | list
+        | length) == 0
+
+    - name: Select the Team 5 Kubernetes context
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - config
+          - use-context
+          - "{{ cluster_context }}"
+
+    - name: Verify the selected Kubernetes context
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - config
+          - current-context
+      register: active_context
+      changed_when: false
+
+    - name: Stop if kubectl is not targeting the Team 5 cluster
+      ansible.builtin.assert:
+        that:
+          - active_context.stdout == cluster_context
+        fail_msg: "Refusing to continue: expected Kubernetes context {{ cluster_context }}."
+
+    - name: Wait for all cluster nodes to become ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Ready
+          - nodes
+          - --all
+          - --timeout=180s
+      changed_when: false
+
+    - name: Read the pre-remediation Dockerfile from Git history
+      ansible.builtin.command:
+        argv:
+          - git
+          - show
+          - "9ebf6eb:week-2/app/Dockerfile"
+      args:
+        chdir: "{{ repo_root }}"
+      register: old_dockerfile
+      changed_when: false
+
+    - name: Create a private cache directory for the before Dockerfile
+      ansible.builtin.file:
+        path: "{{ before_dockerfile | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: Save the before Dockerfile
+      ansible.builtin.copy:
+        content: "{{ old_dockerfile.stdout }}\n"
+        dest: "{{ before_dockerfile }}"
+        mode: "0600"
+
+    - name: Build the before image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --network
+          - host
+          - -f
+          - "{{ before_dockerfile }}"
+          - -t
+          - "{{ before_image }}"
+          - week-2/app
+      args:
+        chdir: "{{ repo_root }}"
+
+    - name: Build the current after image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --network
+          - host
+          - -t
+          - "{{ app_image }}"
+          - week-2/app
+      args:
+        chdir: "{{ repo_root }}"
+
+    - name: Read the before image ID
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - "{{ before_image }}"
+          - --format
+          - "{{ '{{' }}.Id{{ '}}' }}"
+      register: before_image_id
+      changed_when: false
+
+    - name: Read the after image ID
+      ansible.builtin.command:
+        argv:
+          - docker
+          - image
+          - inspect
+          - "{{ app_image }}"
+          - --format
+          - "{{ '{{' }}.Id{{ '}}' }}"
+      register: after_image_id
+      changed_when: false
+
+    - name: Require distinct before and after images
+      ansible.builtin.assert:
+        that:
+          - before_image_id.stdout != after_image_id.stdout
+        fail_msg: >-
+          The before and after image IDs match. Do not claim a remediation
+          comparison; confirm the historical Dockerfile and rebuild.
+
+    - name: Import the after image into k3d
+      ansible.builtin.command:
+        argv:
+          - k3d
+          - image
+          - import
+          - "{{ app_image }}"
+          - -c
+          - "{{ cluster_name }}"
+
+    - name: Apply application and security manifests
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - manifests/
+      args:
+        chdir: "{{ repo_root }}"
+
+    - name: Wait for application workloads
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --namespace=default
+          - --timeout=120s
+      loop:
+        - flask
+        - db
+        - nginx
+      changed_when: false
+
+    - name: Verify the application health endpoint
+      ansible.builtin.uri:
+        url: http://localhost:8095/health
+        status_code: 200
+        return_content: true
+
+    - name: Check whether the Prometheus Service exists
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - service
+          - prometheus-server
+          - --namespace=monitoring
+      register: prometheus_service
+      changed_when: false
+      failed_when: false
+
+    - name: Add the Prometheus chart repository when needed
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - prometheus-community
+          - https://prometheus-community.github.io/helm-charts
+          - --force-update
+      when: prometheus_service.rc != 0
+
+    - name: Update Helm chart repositories when Prometheus is missing
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - update
+      when: prometheus_service.rc != 0
+
+    - name: Install Prometheus when its Service is missing
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - prometheus
+          - prometheus-community/prometheus
+          - --namespace
+          - monitoring
+          - --create-namespace
+          - --version
+          - 29.35.0
+          - --values
+          - week-5/prometheus-values.yaml
+          - --wait
+          - --timeout
+          - 10m
+      args:
+        chdir: "{{ repo_root }}"
+      when: prometheus_service.rc != 0
+
+    - name: Wait for Prometheus to become ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - deployment/prometheus-server
+          - --namespace=monitoring
+          - --timeout=300s
+      changed_when: false
+
+    - name: Create the Checkov virtual environment when missing
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -m
+          - venv
+          - "{{ checkov_bin | dirname }}"
+        creates: "{{ checkov_bin }}"
+      when: not checkov_executable.stat.exists
+
+    - name: Install pinned Checkov requirements when missing
+      ansible.builtin.command:
+        argv:
+          - "{{ checkov_bin | dirname }}/pip"
+          - install
+          - -r
+          - capstone/cybersecurity-governance/requirements.txt
+      args:
+        chdir: "{{ repo_root }}"
+      when: not checkov_executable.stat.exists
+
+    - name: Run the Environment Checkpoint
+      ansible.builtin.command:
+        argv:
+          - bash
+          - capstone/cybersecurity-governance/env-checkpoint.sh
+      args:
+        chdir: "{{ repo_root }}"
+      changed_when: false
+
+    - name: Run scans and live-cluster evidence collection
+      ansible.builtin.command:
+        argv:
+          - ./capstone/cybersecurity-governance/collect-evidence.sh
+      args:
+        chdir: "{{ repo_root }}"
+      environment:
+        CYBER_IMAGE_BEFORE: "{{ before_image }}"
+      register: evidence_collection
+
+    - name: Show evidence collector output
+      ansible.builtin.debug:
+        var: evidence_collection.stdout_lines

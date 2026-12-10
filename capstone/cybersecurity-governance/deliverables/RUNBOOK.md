@@ -28,6 +28,13 @@ for an authorized VM owner/admin. The Kubernetes manifests contain sample lab
 credentials. Do not use this setup with production data or real customer
 credentials.
 
+[`ansible/governance-run.yml`](ansible/governance-run.yml) automates the
+repeatable rebuild-and-scan sequence on an Ansible-authorized VM. Course
+instructions prohibit running Ansible on the Shared VM; use this runbook's
+commands there unless the instructor/VM administrator explicitly authorizes a
+change. See [`ansible/README.md`](ansible/README.md) for scope and how to
+rebuild after the cluster is deleted.
+
 ## Demo at a glance
 
 | Demo step | Section | Main command |

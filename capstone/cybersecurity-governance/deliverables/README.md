@@ -19,6 +19,9 @@ the commands in `RUNBOOK.md` from the repository root, not from this folder.
 - `policies/` — access control, network security, and vulnerability/secrets
   policies.
 - `collect-evidence.sh` and `env-checkpoint.sh`.
+- `ansible/governance-run.yml` and `ansible/README.md` — gated rebuild-and-scan
+  automation and its run instructions. The playbook is not to be run on the
+  Shared VM unless the course prohibition is explicitly changed.
 - `evidence/` — selected before/after scan reports, RBAC and NetworkPolicy
   outputs, and redacted Gitleaks reports.
 - `ADR.md` and `docs/README.md` — supporting track documentation.
