@@ -1,0 +1,17 @@
+Evidence run: 20261210T070344Z
+Cluster nodes: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/cluster-nodes.txt
+Application deployments: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/application-deployments.txt
+NetworkPolicies: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/network-policies.txt
+Flask security context: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/flask-security-context.txt
+Flask ServiceAccount assignment: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/flask-serviceaccount-assignment.txt
+Flask ServiceAccount configuration: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/flask-serviceaccount-config.txt
+Before-image vulnerability scan: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/trivy-image-before.json
+After-image vulnerability scan: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/trivy-image-after.json
+Manifest configuration scan: completed; see /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z/trivy-manifests.json
+Full-history gitleaks: findings or command error (exit 1); inspect the redacted report and log
+Temporary-resource cleanup failed; inspect cleanup.txt.
+
+Elapsed seconds: 68
+Failure/not-run count: 5
+Five-minute target: met for this collector run.
+Evidence directory: /home/ogunb020/inet4031-team-5/capstone/cybersecurity-governance/evidence/20261210T070344Z
