@@ -1,7 +1,7 @@
 # Final Sprint Retrospective
 
 **Sprint:** Final
-**Date:** December 9, 2026
+**Date:** December 10, 2026
 **Scrum Master:** Megan
 
 ## Sprint Goals
@@ -22,11 +22,11 @@
 
 - We could have started integrating and testing our individual contributions earlier in the sprint.
 - Troubleshooting security tools and transitioning to a local VM took more time than expected.
-- We could have improved our communication around tasks that depended on other team members work.
+- We could have improved our communication around tasks that depended on other team members' work.
 
 ## Process Change for Next Sprint
 
-If we had another sprint, I think we should schedule a weekly team  session to review work, look over blockers, and verify that everyone's contributions work together before merging changes.
+If we had another sprint, I think we should schedule a weekly team session to review work, look over blockers, and verify that everyone's contributions work together before merging changes.
 
 ## Blockers Encountered and Resolved
 
@@ -36,18 +36,18 @@ If we had another sprint, I think we should schedule a weekly team  session to r
 
 ## Metrics Achieved
 
-- Controls in matrix: 17 (Pass: 8, Fail: 9, Accepted Risk: 0)
-- HIGH/CRITICAL image findings before: Pending verification
-- HIGH/CRITICAL image findings after: Pending verification
+- Controls in matrix: 17 (Pass: 12, Fail: 5, Accepted Risk: 0)
+- HIGH/CRITICAL image findings before: 132
+- HIGH/CRITICAL image findings after: 118 (10.6% reduction)
 - Gitleaks unresolved findings: 2 pending credential rotation verification
-- `can-i` checks matching prediction: Pending verification of 8 checks
-- NetworkPolicy block tests passing: Pending verification of 2 tests
+- `can-i` checks matching prediction: 8 out of 8
+- NetworkPolicy block tests passing: 2 out of 2
 - Risks in register: 9
 - Policies written: 3
-- Evidence script run time: 47 seconds
+- Evidence script run time: 68 seconds
 - Evidence script failures/not-run: 5
 
-These results reflect the available historical evidence and must be verified against the local VM results.
+We ran our evidence collection script again on December 10 using the shared VM. We reduced our HIGH and CRITICAL findings by 14, including the removal of the one CRITICAL finding in the candidate image. All eight RBAC checks and both NetworkPolicy tests passed. The script completed in 68 seconds, although Checkov didn't run and temporary resource cleanup exceeded its timeout. We later confirmed that the temporary resources were removed. These results reflect our shared VM testing, not the local VM rebuild.
 
 ## Team Communication During Sprint
 
@@ -57,7 +57,7 @@ Our team divided responsibilities and used GitHub and shared documentation to co
 
 - Classified eight Gitleaks findings as false positives and documented two confirmed credential exposures.
 - Automated security evidence collection to make our results repeatable.
-- Preserved failing control statuses until supporting evidence confirms remediation.
+- Updated four failing controls to Pass after verifying our RBAC and NetworkPolicy results. We kept the remaining five controls marked as Fail because they still require additional work.
 
 ## Team Contributions
 

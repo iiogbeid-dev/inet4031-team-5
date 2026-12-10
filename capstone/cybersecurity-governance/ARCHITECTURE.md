@@ -1,6 +1,6 @@
 # Architecture and Evidence Flow
 
-## Current deployment
+## Shared VM deployment
 
 ```mermaid
 flowchart TB
@@ -101,3 +101,14 @@ The scanner outputs and cluster observations are environment-specific. A
 missing scanner or before-image is recorded as not run; it is not represented as
 a passing control.
 
+
+## Final Demonstration Environment
+
+Throughout the project, we used the shared VM to build our
+environment and test our security controls. For our final
+presentation, we decided to use Obehi's local VM to demonstrate
+how our environment can be taken down and rebuilt using GitHub.
+
+We'll keep the evidence from our shared VM to show the work
+we completed throughout the project and what we found during
+our security testing.

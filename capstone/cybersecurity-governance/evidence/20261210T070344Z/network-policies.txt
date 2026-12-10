@@ -1,0 +1,9 @@
+$ kubectl get networkpolicy -n default -o wide
+NAME                        POD-SELECTOR   AGE
+allow-flask-to-postgres     app=db         41d
+allow-ingress-to-nginx      app=nginx      41d
+allow-nginx-to-flask        app=flask      41d
+allow-prometheus-to-flask   app=flask      34d
+default-deny-ingress        <none>         41d
+
+Exit code: 0
