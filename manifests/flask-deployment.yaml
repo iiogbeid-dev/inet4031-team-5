@@ -23,7 +23,7 @@ spec:
       serviceAccountName: flask-app
       containers:
         - name: flask
-          image: week-2-flask:cyberimage-before
+          image: week-2-flask:latest
           imagePullPolicy: IfNotPresent
           envFrom:
             - secretRef:
