@@ -24,5 +24,22 @@ Re-run it on the course VM with an executable gitleaks, kube-score, the
 appropriate before tag, and the intended deployment/candidate after tag before
 marking all scanning criteria complete.
 
+## Tool status update (2026-11-21)
+
+The limitation above no longer applies on the Shared VM: gitleaks 8.30.1 and
+kube-score 1.20.0 now run as a student user, alongside Trivy 0.76.2 and Checkov
+3.4.3. See `../TOOL-VERSIONS.txt` and `tool-versions-20261121-2031.txt`. To
+rebuild the before image on a clean VM, follow RUNBOOK section 4.2, "Prepare
+the before and after images".
+
+## Environment Checkpoint files
+
+`env-checkpoint-*.txt` files are written by `../env-checkpoint.sh` (or, for
+`env-checkpoint-20261119-2009.txt`, by the same checks run by hand). Each one
+records the kubectl context, nodes, workloads, monitoring pods,
+NetworkPolicies, the `flask-app` ServiceAccount, and the `/health` result.
+`prometheus-check-20261119-2021.txt` records `week-5/pq.sh 'up'` with all 8
+scrape targets up.
+
 Never commit unredacted secret-scan output. The collector requests redaction
 from gitleaks; inspect generated reports before committing them.
