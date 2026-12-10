@@ -11,8 +11,8 @@ the rebuild instructions; validate them during the scheduled clean-VM exercise.
 | # | Step in README | What happened | Root cause | Fix (PR link) |
 |---|---|---|---|---|
 | 1 | Clone and follow the top-level README | The root README previously had no capstone bring-up instructions | Track setup existed only in the capstone guide | Added a concise Team 5 setup section; PR not opened |
-| 2 | Run the evidence collector | Trivy, gitleaks, kube-score, and Checkov were unavailable in this workspace | Scanner toolchain differs from the course-provided Shared VM | Collector records missing tools as not run; verify on the rebuild VM |
-| 3 | Compare image scan results | No known-good pre-remediation image tag was provided | No before-image reference was recorded in the repository | Collector requires `CYBER_IMAGE_BEFORE` and refuses to claim a comparison without it |
+| 2 | Run the evidence collector | Trivy and Checkov ran; gitleaks could not execute due file permissions and kube-score was absent | Current user tool access differs from the course-provided Shared VM | Collector records the gitleaks error and missing kube-score; verify both on the rebuild VM |
+| 3 | Compare image scan results | The initial run had no before-image tag | No before-image reference was recorded in the repository | Built a separate candidate and reran with `CYBER_IMAGE_BEFORE`; verify the documented tag workflow on a clean VM |
 
 ## What we would do differently
 

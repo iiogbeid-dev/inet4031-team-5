@@ -1,0 +1,72 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "File": ".gitignore",
+    "StartLine": 6,
+    "Commit": "dbc3759fbef6e800ba1b6afe0c01b3d35b1d3dce",
+    "Classification": "Confirmed credential exposure"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": ".gitignore",
+    "StartLine": 7,
+    "Commit": "dbc3759fbef6e800ba1b6afe0c01b3d35b1d3dce",
+    "Classification": "Confirmed credential exposure"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T023920Z/trivy-image-after.json",
+    "StartLine": 65,
+    "Commit": "82b21845c6966396b835822583de2d3dc399de89",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T023920Z/trivy-image-after.json",
+    "StartLine": 176,
+    "Commit": "82b21845c6966396b835822583de2d3dc399de89",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T023920Z/trivy-image-before.json",
+    "StartLine": 65,
+    "Commit": "82b21845c6966396b835822583de2d3dc399de89",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T023920Z/trivy-image-before.json",
+    "StartLine": 176,
+    "Commit": "82b21845c6966396b835822583de2d3dc399de89",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T021541Z/trivy-image-after.json",
+    "StartLine": 65,
+    "Commit": "9eca99ba514624f1b241549c1e419360d3836d06",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T021541Z/trivy-image-after.json",
+    "StartLine": 176,
+    "Commit": "9eca99ba514624f1b241549c1e419360d3836d06",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T022217Z/trivy-image-after.json",
+    "StartLine": 65,
+    "Commit": "f31056e9bb154cd6b3f905d91733f401d0be3c03",
+    "Classification": "False positive - public GPG fingerprint"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "File": "capstone/cybersecurity-governance/evidence/20261120T022217Z/trivy-image-after.json",
+    "StartLine": 176,
+    "Commit": "f31056e9bb154cd6b3f905d91733f401d0be3c03",
+    "Classification": "False positive - public GPG fingerprint"
+  }
+]

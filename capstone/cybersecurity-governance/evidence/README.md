@@ -12,12 +12,17 @@ namespace, then remove them.
 
 ## Authoring-workspace limitation
 
-During authoring, kubectl/k3d and the Team 5 cluster were available, but Trivy,
-gitleaks, kube-score, and Checkov were not installed. No scan report or clean
-secret-scan result is claimed from this environment. No pre-remediation image
-tag was supplied either. Run the collector on the course VM with the scanner
-toolchain and set `CYBER_IMAGE_BEFORE` to the actual recorded baseline tag
-before marking image scanning complete.
+During authoring, the Team 5 cluster, Trivy, and Checkov were available. The
+collector generated actual before/after Trivy image reports and a Trivy
+manifest report. Checkov output is reduced to counts and failed check IDs to
+avoid preserving manifest snippets. Gitleaks resolves to a binary that this
+user cannot execute, and kube-score is absent; neither result is claimed.
+
+The after image is a local candidate built after an OS-package upgrade; it was
+not deployed. The collector requires `CYBER_IMAGE_BEFORE` for a comparison.
+Re-run it on the course VM with an executable gitleaks, kube-score, the
+appropriate before tag, and the intended deployment/candidate after tag before
+marking all scanning criteria complete.
 
 Never commit unredacted secret-scan output. The collector requests redaction
 from gitleaks; inspect generated reports before committing them.

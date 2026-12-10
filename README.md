@@ -67,11 +67,15 @@ The final-sprint governance materials are in
 These instructions target Team 5's Shared VM (RHEL) and use only this team's
 cluster and ports. Do not use them against another team's cluster.
 
-1. Clone this repository and verify `git`, `docker`, `k3d`, `kubectl`, `jq`,
-   Trivy, gitleaks, kube-score, and the Checkov virtualenv are available. See
+1. Run these steps in a terminal on Team 5's pre-provisioned RHEL Shared VM.
+   Use the existing repository checkout if present; otherwise clone this
+   repository on the VM. Verify `git`, `docker`, `k3d`, `kubectl`, `jq`, Trivy,
+   gitleaks, kube-score, and the Checkov virtualenv are available. See
+   [`RUNBOOK.md`](capstone/cybersecurity-governance/RUNBOOK.md) for the VM
+   preflight and
    [`TOOL-VERSIONS.txt`](capstone/cybersecurity-governance/TOOL-VERSIONS.txt)
-   for the versions recorded during authoring. Never install packages system-wide
-   on the Shared VM.
+   for versions recorded during authoring. The course tools are expected to be
+   pre-installed; do not install packages system-wide on the Shared VM.
 2. If the `team-5` cluster is not already present, create it (no sudo):
 
    ```bash
