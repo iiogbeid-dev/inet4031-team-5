@@ -3,7 +3,7 @@
 **Team:** Team 5  
 **Track:** Cybersecurity and Governance  
 **Date:** November 19, 2026  
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 
