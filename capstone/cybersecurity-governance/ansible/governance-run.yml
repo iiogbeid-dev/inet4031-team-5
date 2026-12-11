@@ -266,7 +266,10 @@
         url: http://localhost:8095/health
         status_code: 200
         return_content: true
-
+        register: health
+        until: health.status == 200
+        retries: 20
+        delay: 6
     - name: Check whether the Prometheus Service exists
       ansible.builtin.command:
         argv:
