@@ -40,7 +40,10 @@ The playbook creates `team-5` if it is absent, builds the two images, deploys
 the application, verifies/installs Prometheus, runs the checkpoint, then runs
 the evidence collector. It selects Kubernetes context `k3d-team-5` and refuses
 to continue if that is not the active context. It does not delete any existing
-cluster.
+cluster. The Prometheus Service and deployment are checked before the
+Environment Checkpoint. Evidence collector output is printed even when the
+collector reports failures; the playbook then exits unsuccessfully so those
+results are not mistaken for a pass.
 
 If the entire VM was destroyed or reset, this playbook cannot recreate the VM
 or install its host toolchain. Obtain/rebuild the course VM using the approved

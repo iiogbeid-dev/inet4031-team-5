@@ -16,7 +16,8 @@
     app_image: week-2-flask:latest
     before_image: week-2-flask:before
     before_dockerfile: "{{ ansible_env.HOME }}/.cache/inet4031-team-5/Dockerfile.before"
-    checkov_bin: "{{ ansible_env.HOME }}/cybersecurity-governance-venv/bin/checkov"
+    checkov_venv: "{{ ansible_env.HOME }}/cybersecurity-governance-venv"
+    checkov_bin: "{{ checkov_venv }}/bin/checkov"
 
   tasks:
     - name: Require explicit acknowledgement that this VM permits Ansible
@@ -266,10 +267,10 @@
         url: http://localhost:8095/health
         status_code: 200
         return_content: true
-        register: health
-        until: health.status == 200
-        retries: 20
-        delay: 6
+      register: health
+      until: health.status | default(-1) == 200
+      retries: 20
+      delay: 6
     - name: Check whether the Prometheus Service exists
       ansible.builtin.command:
         argv:
@@ -334,26 +335,36 @@
           - --timeout=300s
       changed_when: false
 
+    - name: Verify the Prometheus Service exists
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - service
+          - prometheus-server
+          - --namespace=monitoring
+      changed_when: false
+
     - name: Create the Checkov virtual environment when missing
       ansible.builtin.command:
         argv:
           - python3
           - -m
           - venv
-          - "{{ checkov_bin | dirname }}"
+          - "{{ checkov_venv }}"
         creates: "{{ checkov_bin }}"
-      when: not checkov_executable.stat.exists
+      when: not checkov_executable.stat.executable
 
     - name: Install pinned Checkov requirements when missing
       ansible.builtin.command:
         argv:
-          - "{{ checkov_bin | dirname }}/pip"
+          - "{{ checkov_venv }}/bin/pip"
           - install
           - -r
           - capstone/cybersecurity-governance/requirements.txt
       args:
         chdir: "{{ repo_root }}"
-      when: not checkov_executable.stat.exists
+      when: not checkov_executable.stat.executable
 
     - name: Run the Environment Checkpoint
       ansible.builtin.command:
@@ -373,7 +384,16 @@
       environment:
         CYBER_IMAGE_BEFORE: "{{ before_image }}"
       register: evidence_collection
+      failed_when: false
 
     - name: Show evidence collector output
       ansible.builtin.debug:
         var: evidence_collection.stdout_lines
+
+    - name: Fail if evidence collection reported an error
+      ansible.builtin.assert:
+        that:
+          - evidence_collection.rc == 0
+        fail_msg: >-
+          Evidence collection failed with exit code {{ evidence_collection.rc }}.
+          Review the collector output above and its timestamped evidence directory.
