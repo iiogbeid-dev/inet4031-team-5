@@ -201,6 +201,56 @@ mount is `false`, `can-i get configmaps` returns `yes`, and `can-i get
 secrets` returns `no`. The policy list includes `default-deny-ingress` and
 specific allow rules.
 
+#### Verify Gitleaks
+
+The Ansible evidence collector scans the full Git history and saves a
+redacted JSON report. First check that this is a full Git checkout:
+
+```bash
+git rev-parse --is-shallow-repository
+```
+
+**Expected:** `false`. If it prints `true`, fetch the full history or use a
+full clone before relying on the Gitleaks result.
+
+Find the latest evidence folder and check the status and finding count without
+printing secret values:
+
+```bash
+EVIDENCE_DIR="$(find capstone/cybersecurity-governance/evidence \
+  -mindepth 1 -maxdepth 1 -type d -name '20*Z' -print | sort | tail -n 1)"
+test -n "$EVIDENCE_DIR" || {
+  echo "No timestamped evidence folder found" >&2
+  exit 1
+}
+grep -F 'Full-history gitleaks:' "$EVIDENCE_DIR/summary.txt"
+test -s "$EVIDENCE_DIR/gitleaks-report.json" || {
+  echo "Gitleaks report is missing; check summary.txt and gitleaks.log" >&2
+  exit 1
+}
+jq 'length' "$EVIDENCE_DIR/gitleaks-report.json"
+```
+
+**Expected:** the summary says whether Gitleaks completed, found issues, or
+failed. `jq` prints the number of redacted findings: `0` means none were
+reported; a number above `0` means review and triage those findings. If the
+scanner was not run, do not count the control as passing. Do not print or share
+unredacted secrets.
+
+#### Verify Flask runs as a non-root user
+
+Run `id` inside a live Flask pod, then check the app endpoint:
+
+```bash
+kubectl exec deployment/flask -n default -- id -u
+kubectl exec deployment/flask -n default -- id -un
+curl -i http://localhost:8095/health
+```
+
+**Expected:** the commands print UID `1000`, username `appuser`, and HTTP
+`200`. Together with the Deployment security context shown above, this
+confirms Flask is running as the non-root user and the app still responds.
+
 #### Compare the image findings
 
 The collector saves the Trivy reports as
