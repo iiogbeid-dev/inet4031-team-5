@@ -353,7 +353,7 @@
           - venv
           - "{{ checkov_venv }}"
         creates: "{{ checkov_bin }}"
-      when: not checkov_executable.stat.executable
+      when: not (checkov_executable.stat.executable | default(false))
 
     - name: Install pinned Checkov requirements when missing
       ansible.builtin.command:
@@ -364,7 +364,7 @@
           - capstone/cybersecurity-governance/requirements.txt
       args:
         chdir: "{{ repo_root }}"
-      when: not checkov_executable.stat.executable
+      when: not (checkov_executable.stat.executable | default(false))
 
     - name: Run the Environment Checkpoint
       ansible.builtin.command:
