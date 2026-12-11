@@ -61,137 +61,216 @@ document as each week's wiki directions require.
    all Week 1 requirements are met.
 4. Reference `docs/qa-report-1.md` for the sign-off checklist.
 
-## Run the Governance Playbook
+## Cybersecurity Governance Demonstration
 
-The Ansible playbook rebuilds Team 5's local k3d application environment,
-installs Prometheus if needed, runs the Environment Checkpoint, and collects
-security evidence. It changes the cluster and Docker images on the machine
-where you run it; it does not provision a VM or delete an existing cluster.
+Use this sequence to present what the team built: a hardened Kubernetes
+application, least-privilege access, network isolation, Prometheus monitoring,
+and repeatable security evidence. The presentation plan uses a personal/local
+VM for the cluster delete-and-rebuild demonstration; use evidence collected
+earlier on the Shared VM to show the work completed there.
 
-> **Do not run this playbook on the Team 5 Shared VM.** Course instructions
-> prohibit Ansible there. Use a personal Linux VM or another host where the
-> instructor or administrator has explicitly authorized Ansible. Setting the
-> authorization flag below is only an acknowledgement; it does not grant
-> permission.
+Explain the work as you demonstrate it:
 
-### 1. Prepare an authorized Linux host
+- The Flask image was remediated by upgrading OS packages; the before/after
+  Trivy scans show the measured result and any remaining findings.
+- The Flask workload runs with a non-root identity, a read-only root
+  filesystem, no privilege escalation, and dropped Linux capabilities.
+- A dedicated ServiceAccount and narrowly scoped RBAC limit Kubernetes API
+  access, while NetworkPolicies deny unapproved network traffic.
+- Prometheus, the control matrix, three security policies, risk register, and
+  timestamped evidence make the controls observable and reviewable.
 
-Install and make available on your `PATH`:
+> **Safety:** Do not run Ansible or OpenTofu on the Team 5 Shared VM. Do not
+> delete a cluster on the Shared VM or another team's environment. Only delete
+> `team-5` on the isolated VM prepared for this demonstration. Never use
+> `k3d cluster delete --all`.
 
-- Git and Ansible (`ansible-playbook`)
-- Docker, with the Docker daemon running and your account allowed to use it
-- k3d, kubectl, and Helm
-- Trivy, gitleaks, jq, and kube-score
-- Python 3 with its `venv` and `pip` support (the playbook installs Checkov
-  into a virtual environment if it is missing)
-
-Use the installation instructions for your Linux distribution and each tool.
-Do not install packages on the Shared VM as a workaround. Make sure ports
-`8095` and the k3d subnet `100.97.5.0/24` are available.
-
-### 2. Get the complete repository
-
-Clone the repository so the Git history needed to build the pre-remediation
-image is available. If you already have a full checkout, update it and change
-to its root instead.
-
-```bash
-git clone https://github.com/iiogbeid-dev/inet4031-team-5.git
-cd inet4031-team-5
-```
-
-### 3. Check prerequisites
-
-Run these checks from the repository root. Stop and resolve any missing tool
-or Docker access issue before continuing.
-
-```bash
-for tool in git ansible-playbook docker k3d kubectl helm trivy gitleaks jq kube-score python3; do
-  command -v "$tool" || exit 1
-done
-
-docker info
-git show 9ebf6eb:week-2/app/Dockerfile
-```
-
-### 4. Validate and run the playbook
-
-First perform a syntax check; this does not change the cluster. Then run the
-playbook only after confirming that this host is authorized:
-
-```bash
-ansible-playbook --syntax-check \
-  capstone/cybersecurity-governance/ansible/governance-run.yml
-
-ansible-playbook \
-  capstone/cybersecurity-governance/ansible/governance-run.yml \
-  -e governance_ansible_authorized=true
-```
-
-The playbook creates the `team-5` k3d cluster if it is missing, builds the
-before and after Flask images, deploys the application, ensures Prometheus is
-ready, runs the Environment Checkpoint, and runs the evidence collector. It
-selects `k3d-team-5` and stops if it cannot verify that context. Do not run
-other cluster-changing commands against a different team's cluster.
-
-### 5. Review the results
-
-The Environment Checkpoint saves a timestamped report under
-`capstone/cybersecurity-governance/evidence/`. The evidence collector creates
-its own timestamped subdirectory there and prints its summary in the Ansible
-output. Review the summary, scan reports, NetworkPolicy and RBAC results, and
-any `*.NOT-RUN.txt` files. A non-zero playbook result means a task or check
-failed; do not record missing scans as passing. Review evidence before sharing
-or committing it, and update `controls.csv` only after reconciling the results.
 See the
-[`governance automation README`](capstone/cybersecurity-governance/ansible/README.md)
-and the
 [`governance runbook`](capstone/cybersecurity-governance/RUNBOOK.md)
-for troubleshooting and more detail.
+for full preflight and troubleshooting instructions.
 
-## Manual Governance Workflow on the Shared VM
+### 1. Prepare the demo environment
 
-The final-sprint governance materials are in
-[`capstone/cybersecurity-governance/`](capstone/cybersecurity-governance/).
-These manual instructions target Team 5's Shared VM (RHEL) and use only this
-team's cluster and ports. Do not use them against another team's cluster.
+Before presenting, use a Linux VM with Docker, k3d, kubectl, Helm, Git, and
+the evidence tools (Trivy, gitleaks, jq, kube-score, and Checkov). Confirm
+ports `8095` and `9095` are available. From the repository root:
 
-1. Run these steps in a terminal on Team 5's pre-provisioned RHEL Shared VM.
-   Use the existing repository checkout if present; otherwise clone this
-   repository on the VM. Verify `git`, `docker`, `k3d`, `kubectl`, `jq`, Trivy,
-   gitleaks, kube-score, and the Checkov virtualenv are available. See
-   [`RUNBOOK.md`](capstone/cybersecurity-governance/RUNBOOK.md) for the VM
-   preflight and
-   [`TOOL-VERSIONS.txt`](capstone/cybersecurity-governance/TOOL-VERSIONS.txt)
-   for versions recorded during authoring. The course tools are expected to be
-   pre-installed; do not install packages system-wide on the Shared VM.
-2. If the `team-5` cluster is not already present, create it (no sudo):
+```bash
+docker info
+kubectl config current-context
+kubectl get nodes
+```
 
-   ```bash
-   k3d cluster create team-5 --agents 2 --port "8095:80@loadbalancer" \
-     --k3s-arg "--disable=traefik@server:0" --subnet 100.97.5.0/24
-   ```
+The context must be `k3d-team-5`, and the nodes must be `Ready`. If the cluster
+is not running, prepare the environment by following the
+[`governance runbook`](capstone/cybersecurity-governance/RUNBOOK.md) before the
+audience arrives. Do not start the delete-and-rebuild demonstration unless the
+Team 5 cluster is already ready. Never continue with cluster-changing commands
+if the context is not Team 5's.
 
-3. Build and import the Flask image, then apply the committed app manifests:
+### 2. Show the Environment Checkpoint
 
-   ```bash
-   docker build --network host -t week-2-flask:latest week-2/app
-   k3d image import week-2-flask:latest -c team-5
-   kubectl apply -f manifests/
-   kubectl rollout status deployment/flask --timeout=120s
-   kubectl rollout status deployment/db --timeout=120s
-   kubectl rollout status deployment/nginx --timeout=120s
-   ```
+Run the read-only checkpoint and show its PASS/FAIL results:
 
-   The manifest secrets contain lab credentials. This stack is for the course
-   environment only; do not connect it to production data or reuse those
-   credentials. Do not run Ansible or OpenTofu on the Shared VM.
-4. Follow
-   [`capstone/cybersecurity-governance/RUNBOOK.md`](capstone/cybersecurity-governance/RUNBOOK.md)
-   to check the app, collect evidence, and recover from common failures. The
-   evidence collector writes a new timestamped directory under
-   `capstone/cybersecurity-governance/evidence/`; it exits non-zero if required
-   scanners, cluster checks, or the before-image input are missing.
+```bash
+bash capstone/cybersecurity-governance/env-checkpoint.sh
+```
+
+It checks the Kubernetes context and cluster, nodes, application rollouts,
+Prometheus pods, NetworkPolicies, the Flask ServiceAccount, and the app health
+endpoint. The report is saved under
+`capstone/cybersecurity-governance/evidence/`. Explain any failures rather
+than presenting them as passes.
+
+### 3. Demonstrate the application and monitoring
+
+Show the application workloads, policies, and health endpoint:
+
+```bash
+kubectl get deployments,services,pods -n default -o wide
+kubectl get networkpolicy -n default
+curl -i http://localhost:8095/health
+```
+
+In a second terminal, show Prometheus is scraping metrics. Leave the first
+command running while you run the query:
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus-server 9095:80
+```
+
+```bash
+PROM_URL=http://localhost:9095 ./week-5/pq.sh 'up'
+```
+
+Stop the port-forward with Ctrl+C when finished.
+
+### 4. Show the security controls and evidence
+
+Point out the live Flask security settings, dedicated ServiceAccount,
+least-privilege RBAC, and NetworkPolicies:
+
+```bash
+kubectl get deployment flask -n default \
+  -o 'jsonpath={.spec.template.spec.containers[0].securityContext}{"\n"}'
+kubectl get deployment flask -n default \
+  -o 'jsonpath={.spec.template.spec.serviceAccountName}{"\n"}'
+kubectl get serviceaccount flask-app -n default \
+  -o 'jsonpath={.automountServiceAccountToken}{"\n"}'
+kubectl auth can-i get configmaps \
+  --as=system:serviceaccount:default:flask-app -n default
+kubectl auth can-i get secrets \
+  --as=system:serviceaccount:default:flask-app -n default
+kubectl get networkpolicy -n default
+```
+
+To generate a fresh before/after image comparison and live-cluster evidence,
+build the baseline image from Git history, then run the collector:
+
+```bash
+git show 9ebf6eb:week-2/app/Dockerfile > /tmp/Dockerfile.before
+docker build --network host -f /tmp/Dockerfile.before \
+  -t week-2-flask:before week-2/app
+export CYBER_IMAGE_BEFORE=week-2-flask:before
+unset CYBER_IMAGE_AFTER
+./capstone/cybersecurity-governance/collect-evidence.sh
+```
+
+Show the new timestamped evidence directory's `summary.txt`, image reports,
+RBAC checks, and NetworkPolicy test results. Trace at least one control in
+[`controls.csv`](capstone/cybersecurity-governance/controls.csv)
+to its evidence file, then explain one risk from
+[`risk-register.md`](capstone/cybersecurity-governance/risk-register.md).
+The collector can report failures or tools that did not run; a successful
+command is not proof that there were no findings. Do not expose Kubernetes
+Secret values or share unreviewed scanner reports.
+
+### 5. Demonstrate rebuilding from GitHub
+
+Do this only on the isolated presentation VM. Deleting the cluster removes its
+workloads, database data, and Prometheus history. First verify the context,
+then delete only the Team 5 cluster:
+
+```bash
+kubectl config current-context
+k3d cluster delete team-5
+k3d cluster list
+```
+
+Clone a fresh checkout and recreate the cluster from the repository. If the
+repository is private, sign in with an account that has access before cloning.
+
+```bash
+cd ~
+git clone https://github.com/iiogbeid-dev/inet4031-team-5.git inet4031-team-5-demo
+cd inet4031-team-5-demo
+```
+
+From the new checkout, recreate the cluster:
+```bash
+docker info
+k3d cluster create team-5 --agents 2 --port "8095:80@loadbalancer" \
+  --k3s-arg "--disable=traefik@server:0" --subnet 100.97.5.0/24
+kubectl config use-context k3d-team-5
+kubectl get nodes
+```
+
+Wait until all nodes are `Ready`, then build and deploy the application:
+
+```bash
+docker build --network host -t week-2-flask:latest week-2/app
+k3d image import week-2-flask:latest -c team-5
+kubectl apply -f manifests/
+kubectl rollout status deployment/flask --timeout=120s
+kubectl rollout status deployment/db --timeout=120s
+kubectl rollout status deployment/nginx --timeout=120s
+```
+
+Check whether Prometheus is already present:
+
+```bash
+kubectl get pods,services -n monitoring
+```
+
+Only if the `prometheus-server` Service is missing, install the project's
+chart from the repository root and wait for it to be ready:
+
+```bash
+helm repo add prometheus-community \
+  https://prometheus-community.github.io/helm-charts --force-update
+helm repo update
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --namespace monitoring --create-namespace --version 29.35.0 \
+  --values week-5/prometheus-values.yaml --wait --timeout 10m
+kubectl rollout status deployment/prometheus-server -n monitoring \
+  --timeout=300s
+```
+
+### 6. Verify the rebuild and close the demonstration
+
+Run the same checkpoint and health check against the fresh environment:
+
+```bash
+bash capstone/cybersecurity-governance/env-checkpoint.sh
+curl -i http://localhost:8095/health
+```
+
+Repeat the before-image build and evidence-collector steps from Step 4. Show
+that a new evidence directory was created and compare its findings with the
+earlier run. Pod names, IPs, and timestamps will differ after rebuilding.
+Review the controls and evidence accurately; update `controls.csv` only after
+the new results have been reviewed.
+
+If the demo VM should be returned to a clean state, verify the context one
+last time and delete only `team-5`:
+
+```bash
+kubectl config current-context
+k3d cluster delete team-5
+```
+
+For the detailed runbook, recovery steps, and evidence descriptions, see
+[`capstone/cybersecurity-governance/RUNBOOK.md`](capstone/cybersecurity-governance/RUNBOOK.md).
 
 ## Questions or Issues
 
