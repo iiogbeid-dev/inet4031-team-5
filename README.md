@@ -134,6 +134,54 @@ The collector can report scan findings or failed checks, so the Ansible run
 may end with a non-zero status. Review the summary and reports; don't treat
 findings or missing scans as passes.
 
+### Run the evidence collector again
+
+The playbook runs the collector for you. To collect a fresh set of reports
+later, first confirm the Team 5 context, a healthy Flask deployment, and the
+local before-image tag:
+
+```bash
+test "$(kubectl config current-context)" = "k3d-team-5" || {
+  echo "Select the Team 5 context before continuing" >&2
+  exit 1
+}
+kubectl rollout status deployment/flask -n default --timeout=120s || exit 1
+docker image inspect week-2-flask:before --format '{{.Id}}'
+```
+
+**Expected:** the context check succeeds, the Flask rollout completes, and
+Docker prints the before image's `sha256` ID. If the before image is missing,
+rebuild it from the pre-remediation Dockerfile:
+
+```bash
+git show 9ebf6eb:week-2/app/Dockerfile > /tmp/Dockerfile.before
+docker build --network host -f /tmp/Dockerfile.before \
+  -t week-2-flask:before week-2/app
+```
+
+**Expected:** `docker build` completes and creates `week-2-flask:before`.
+Then rerun the collector from the repository root:
+
+```bash
+CYBER_IMAGE_BEFORE=week-2-flask:before \
+  ./capstone/cybersecurity-governance/collect-evidence.sh
+```
+
+The collector uses the live Flask Deployment as the after image by default.
+It records node and deployment details, scans both images and the manifests,
+runs Gitleaks with redaction, Checkov, kube-score, RBAC checks, and
+NetworkPolicy tests, then saves a new folder under
+`capstone/cybersecurity-governance/evidence/`. Missing scanners are marked as
+not run. NetworkPolicy tests create temporary pods and a temporary namespace,
+which the script attempts to remove when it finishes. It does not update
+`controls.csv`.
+
+**Expected:** the script prints a summary and the new evidence folder path.
+Check `summary.txt` for completed, failed, or not-run checks. The exit status
+can be non-zero when there are findings or a test/scanner error; inspect the
+reports rather than treating that status or a missing report as a pass. Each
+run gets a new timestamped folder and leaves previous reports untouched.
+
 Use the team's saved Shared VM evidence to discuss course work completed
 there. The rest of the demo shows the app, breaks down the local demo cluster,
 and rebuilds it from GitHub.
