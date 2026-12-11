@@ -100,6 +100,12 @@ ansible-playbook \
 The playbook changes the cluster. The authorization flag is an acknowledgement
 only; it does not grant permission.
 
+**Expected:** `docker info` prints Docker server details, and the syntax check
+prints the playbook name without an error. On a successful environment setup,
+the playbook recap shows the completed tasks. A collector finding can still
+make the playbook finish with a non-zero status; use the evidence summary to
+see what failed.
+
 ### What the playbook does
 
 1. Checks the authorization flag, repository files, required tools, and Docker
@@ -150,12 +156,16 @@ kubectl get deployments,services,pods -n default -o wide
 curl -i http://localhost:8095/health
 ```
 
-The health request should return HTTP `200`. To show Prometheus, run this in
+**Expected:** Flask shows `3/3` ready, and the database and nginx show `1/1`
+ready. The health request returns HTTP `200`. To show Prometheus, run this in
 one terminal:
 
 ```bash
 kubectl port-forward -n monitoring svc/prometheus-server 9095:80
 ```
+
+**Expected:** kubectl prints a `Forwarding from 127.0.0.1:9095 -> 80` message.
+Keep this terminal open while you query Prometheus.
 
 Then query it in another terminal:
 
@@ -163,7 +173,8 @@ Then query it in another terminal:
 PROM_URL=http://localhost:9095 ./week-5/pq.sh 'up'
 ```
 
-The query should return scrape targets. Stop the port-forward with Ctrl+C.
+**Expected:** the query returns metric results with active targets, typically
+shown with `-> 1`. Stop the port-forward with Ctrl+C.
 
 ### 3. Show the security controls
 
@@ -182,6 +193,13 @@ kubectl auth can-i get secrets \
   --as=system:serviceaccount:default:flask-app -n default
 kubectl get networkpolicy -n default
 ```
+
+**Expected:** the security context shows UID `1000`, `runAsNonRoot: true`,
+`readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, and dropped
+`ALL` capabilities. The ServiceAccount is `flask-app`, its automatic token
+mount is `false`, `can-i get configmaps` returns `yes`, and `can-i get
+secrets` returns `no`. The policy list includes `default-deny-ingress` and
+specific allow rules.
 
 #### Compare the image findings
 
@@ -214,6 +232,11 @@ jq '[.Results[]?.Vulnerabilities[]? |
   "$EVIDENCE_DIR/trivy-image-after.json"
 ```
 
+**Expected:** `image-targets.txt` identifies the baseline and live after-image
+tags. The two commands print numeric HIGH/CRITICAL counts. The after-image
+count should be lower when the package upgrade fixes findings; the exact
+counts can change as image packages and vulnerability data are updated.
+
 To see which findings remain, print the CVE, severity, package, and versions:
 
 ```bash
@@ -231,11 +254,20 @@ jq -r '.Results[]?.Vulnerabilities[]? |
   "$EVIDENCE_DIR/trivy-image-after.json"
 ```
 
+**Expected:** each listed finding is a tab-separated CVE ID, severity,
+package, installed version, and fixed version. Compare the entries, not just
+the totals. Findings that remain or increase need to be explained; a
+successful scan command does not mean the image has no vulnerabilities.
+
 For the Ansible run, confirm `image-targets.txt` lists `week-2-flask:before`
 as the before image and `week-2-flask:latest` as the live after image. The
-intended result is fewer HIGH/CRITICAL findings in the after image, but don't
-expect a fixed count because base-image packages change over time. Explain
-findings that remain or increase instead of presenting the scan as a pass.
+before image is built from commit `9ebf6eb`, before the Dockerfile package
+upgrade was added. The after image is built from the current Dockerfile, which
+runs `apt-get upgrade -y --no-install-recommends`, and is the image imported
+and deployed by the playbook. Trivy scans both so you can see which
+HIGH/CRITICAL findings were removed and which remain. Base-image packages and
+vulnerability data change over time, so don't expect a fixed count.
+
 Also review the RBAC and NetworkPolicy results. Trace a result to
 [`controls.csv`](capstone/cybersecurity-governance/controls.csv) and discuss
 one item in [`risk-register.md`](capstone/cybersecurity-governance/risk-register.md).
@@ -264,6 +296,9 @@ git clone https://github.com/iiogbeid-dev/inet4031-team-5.git inet4031-team-5-de
 cd inet4031-team-5-demo
 ```
 
+**Expected:** Git clones the repository into `~/inet4031-team-5-demo`, and
+`cd` changes into that fresh checkout.
+
 Create the cluster and wait for its nodes:
 
 ```bash
@@ -273,6 +308,9 @@ k3d cluster create team-5 --agents 2 --port "8095:80@loadbalancer" \
 kubectl config use-context k3d-team-5
 kubectl wait --for=condition=Ready nodes --all --timeout=180s
 ```
+
+**Expected:** the `team-5` cluster is created, the active context is
+`k3d-team-5`, and the wait command reports that all nodes are ready.
 
 Build and deploy the application:
 
@@ -284,6 +322,10 @@ kubectl rollout status deployment/flask --timeout=120s
 kubectl rollout status deployment/db --timeout=120s
 kubectl rollout status deployment/nginx --timeout=120s
 ```
+
+**Expected:** Docker finishes building `week-2-flask:latest`, k3d imports it,
+`kubectl apply` creates or configures the manifests, and each rollout reports
+success. Flask should be `3/3` ready; db and nginx should each be `1/1`.
 
 Run the Governance Ansible command above again. It installs Prometheus
 if needed, runs the checkpoint, and collects post-rebuild evidence.
