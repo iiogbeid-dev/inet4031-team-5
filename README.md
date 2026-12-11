@@ -169,7 +169,8 @@ kubectl get networkpolicy -n default
 
 The collector saves the Trivy reports as
 `trivy-image-before.json` and `trivy-image-after.json`. From the repository
-root, find the latest collector folder and compare the HIGH/CRITICAL counts:
+root, run these commands immediately after Ansible finishes. They select the
+latest collector folder and compare the HIGH/CRITICAL counts:
 
 ```bash
 EVIDENCE_DIR="$(find capstone/cybersecurity-governance/evidence \
@@ -184,6 +185,7 @@ test -s "$EVIDENCE_DIR/trivy-image-before.json" &&
     exit 1
   }
 
+cat "$EVIDENCE_DIR/image-targets.txt"
 printf 'Before HIGH/CRITICAL: '
 jq '[.Results[]?.Vulnerabilities[]? |
   select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
@@ -211,10 +213,12 @@ jq -r '.Results[]?.Vulnerabilities[]? |
   "$EVIDENCE_DIR/trivy-image-after.json"
 ```
 
-The after image should be compared with the before image; don't expect a fixed
-count because base-image packages can change over time. Explain findings that
-remain or increase instead of presenting the scan as a pass. Also review the
-RBAC and NetworkPolicy results. Trace a result to
+For the Ansible run, confirm `image-targets.txt` lists `week-2-flask:before`
+as the before image and `week-2-flask:latest` as the live after image. The
+intended result is fewer HIGH/CRITICAL findings in the after image, but don't
+expect a fixed count because base-image packages change over time. Explain
+findings that remain or increase instead of presenting the scan as a pass.
+Also review the RBAC and NetworkPolicy results. Trace a result to
 [`controls.csv`](capstone/cybersecurity-governance/controls.csv) and discuss
 one item in [`risk-register.md`](capstone/cybersecurity-governance/risk-register.md).
 
