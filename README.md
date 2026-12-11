@@ -149,6 +149,7 @@ This task pair applies the Kubernetes YAML and waits for each app deployment:
     - flask
     - db
     - nginx
+  changed_when: false
 ```
 
 In plain terms, Ansible runs `kubectl apply -f manifests/` from the repository
