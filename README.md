@@ -165,9 +165,56 @@ kubectl auth can-i get secrets \
 kubectl get networkpolicy -n default
 ```
 
-Use the evidence created by the Ansible run to show the before/after Trivy
-reports and the RBAC and NetworkPolicy results. Explain any failures or
-findings; do not call them passes. Trace a result to
+#### Compare the image findings
+
+The collector saves the Trivy reports as
+`trivy-image-before.json` and `trivy-image-after.json`. From the repository
+root, find the latest collector folder and compare the HIGH/CRITICAL counts:
+
+```bash
+EVIDENCE_DIR="$(find capstone/cybersecurity-governance/evidence \
+  -mindepth 1 -maxdepth 1 -type d -name '20*Z' -print | sort | tail -n 1)"
+if [ -z "$EVIDENCE_DIR" ]; then
+  echo "No timestamped evidence folder found" >&2
+  exit 1
+fi
+test -s "$EVIDENCE_DIR/trivy-image-before.json" &&
+  test -s "$EVIDENCE_DIR/trivy-image-after.json" || {
+    echo "Before/after Trivy report is missing; check summary.txt and logs" >&2
+    exit 1
+  }
+
+printf 'Before HIGH/CRITICAL: '
+jq '[.Results[]?.Vulnerabilities[]? |
+  select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+  "$EVIDENCE_DIR/trivy-image-before.json"
+printf 'After HIGH/CRITICAL: '
+jq '[.Results[]?.Vulnerabilities[]? |
+  select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' \
+  "$EVIDENCE_DIR/trivy-image-after.json"
+```
+
+To see which findings remain, print the CVE, severity, package, and versions:
+
+```bash
+printf '\nBEFORE\n'
+jq -r '.Results[]?.Vulnerabilities[]? |
+  select(.Severity == "HIGH" or .Severity == "CRITICAL") |
+  [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion,
+   (.FixedVersion // "no fix listed")] | @tsv' \
+  "$EVIDENCE_DIR/trivy-image-before.json"
+printf '\nAFTER\n'
+jq -r '.Results[]?.Vulnerabilities[]? |
+  select(.Severity == "HIGH" or .Severity == "CRITICAL") |
+  [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion,
+   (.FixedVersion // "no fix listed")] | @tsv' \
+  "$EVIDENCE_DIR/trivy-image-after.json"
+```
+
+The after image should be compared with the before image; don't expect a fixed
+count because base-image packages can change over time. Explain findings that
+remain or increase instead of presenting the scan as a pass. Also review the
+RBAC and NetworkPolicy results. Trace a result to
 [`controls.csv`](capstone/cybersecurity-governance/controls.csv) and discuss
 one item in [`risk-register.md`](capstone/cybersecurity-governance/risk-register.md).
 
