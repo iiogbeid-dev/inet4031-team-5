@@ -121,6 +121,45 @@ see what failed.
 6. Sets up Checkov if it is missing, runs the Environment Checkpoint, and
    starts the evidence collector.
 
+#### Example from the playbook
+
+This task pair applies the Kubernetes YAML and waits for each app deployment:
+
+```yaml
+- name: Apply application and security manifests
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - -f
+      - manifests/
+  args:
+    chdir: "{{ repo_root }}"
+
+- name: Wait for application workloads
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - rollout
+      - status
+      - "deployment/{{ item }}"
+      - --namespace=default
+      - --timeout=120s
+  loop:
+    - flask
+    - db
+    - nginx
+```
+
+In plain terms, Ansible runs `kubectl apply -f manifests/` from the repository
+root, then checks Flask, the database, and nginx one by one. It continues when
+each deployment is ready; a timeout or rollout failure stops the playbook.
+The full task list is in
+[`governance-run.yml`](capstone/cybersecurity-governance/ansible/governance-run.yml).
+
+**Expected:** `kubectl apply` reports resources as `created`, `configured`, or
+`unchanged`, and each rollout reports `successfully rolled out`.
+
 ### Expected results
 
 - The active context is `k3d-team-5`; cluster nodes and app deployments are
