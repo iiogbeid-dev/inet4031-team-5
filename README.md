@@ -61,12 +61,100 @@ document as each week's wiki directions require.
    all Week 1 requirements are met.
 4. Reference `docs/qa-report-1.md` for the sign-off checklist.
 
-## How to Run This: Cybersecurity Governance Track
+## Run the Governance Playbook
+
+The Ansible playbook rebuilds Team 5's local k3d application environment,
+installs Prometheus if needed, runs the Environment Checkpoint, and collects
+security evidence. It changes the cluster and Docker images on the machine
+where you run it; it does not provision a VM or delete an existing cluster.
+
+> **Do not run this playbook on the Team 5 Shared VM.** Course instructions
+> prohibit Ansible there. Use a personal Linux VM or another host where the
+> instructor or administrator has explicitly authorized Ansible. Setting the
+> authorization flag below is only an acknowledgement; it does not grant
+> permission.
+
+### 1. Prepare an authorized Linux host
+
+Install and make available on your `PATH`:
+
+- Git and Ansible (`ansible-playbook`)
+- Docker, with the Docker daemon running and your account allowed to use it
+- k3d, kubectl, and Helm
+- Trivy, gitleaks, jq, and kube-score
+- Python 3 with its `venv` and `pip` support (the playbook installs Checkov
+  into a virtual environment if it is missing)
+
+Use the installation instructions for your Linux distribution and each tool.
+Do not install packages on the Shared VM as a workaround. Make sure ports
+`8095` and the k3d subnet `100.97.5.0/24` are available.
+
+### 2. Get the complete repository
+
+Clone the repository so the Git history needed to build the pre-remediation
+image is available. If you already have a full checkout, update it and change
+to its root instead.
+
+```bash
+git clone https://github.com/iiogbeid-dev/inet4031-team-5.git
+cd inet4031-team-5
+```
+
+### 3. Check prerequisites
+
+Run these checks from the repository root. Stop and resolve any missing tool
+or Docker access issue before continuing.
+
+```bash
+for tool in git ansible-playbook docker k3d kubectl helm trivy gitleaks jq kube-score python3; do
+  command -v "$tool" || exit 1
+done
+
+docker info
+git show 9ebf6eb:week-2/app/Dockerfile
+```
+
+### 4. Validate and run the playbook
+
+First perform a syntax check; this does not change the cluster. Then run the
+playbook only after confirming that this host is authorized:
+
+```bash
+ansible-playbook --syntax-check \
+  capstone/cybersecurity-governance/ansible/governance-run.yml
+
+ansible-playbook \
+  capstone/cybersecurity-governance/ansible/governance-run.yml \
+  -e governance_ansible_authorized=true
+```
+
+The playbook creates the `team-5` k3d cluster if it is missing, builds the
+before and after Flask images, deploys the application, ensures Prometheus is
+ready, runs the Environment Checkpoint, and runs the evidence collector. It
+selects `k3d-team-5` and stops if it cannot verify that context. Do not run
+other cluster-changing commands against a different team's cluster.
+
+### 5. Review the results
+
+The Environment Checkpoint saves a timestamped report under
+`capstone/cybersecurity-governance/evidence/`. The evidence collector creates
+its own timestamped subdirectory there and prints its summary in the Ansible
+output. Review the summary, scan reports, NetworkPolicy and RBAC results, and
+any `*.NOT-RUN.txt` files. A non-zero playbook result means a task or check
+failed; do not record missing scans as passing. Review evidence before sharing
+or committing it, and update `controls.csv` only after reconciling the results.
+See the
+[`governance automation README`](capstone/cybersecurity-governance/ansible/README.md)
+and the
+[`governance runbook`](capstone/cybersecurity-governance/RUNBOOK.md)
+for troubleshooting and more detail.
+
+## Manual Governance Workflow on the Shared VM
 
 The final-sprint governance materials are in
 [`capstone/cybersecurity-governance/`](capstone/cybersecurity-governance/).
-These instructions target Team 5's Shared VM (RHEL) and use only this team's
-cluster and ports. Do not use them against another team's cluster.
+These manual instructions target Team 5's Shared VM (RHEL) and use only this
+team's cluster and ports. Do not use them against another team's cluster.
 
 1. Run these steps in a terminal on Team 5's pre-provisioned RHEL Shared VM.
    Use the existing repository checkout if present; otherwise clone this
