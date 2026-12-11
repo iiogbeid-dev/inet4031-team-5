@@ -15,6 +15,16 @@ Users reach the app through nginx. Flask talks to PostgreSQL, while Prometheus
 scrapes Flask metrics. The Ansible playbook builds and deploys the environment;
 the evidence collector checks it and saves reports in the repository.
 
+## Controls covered by evidence
+
+The collector checks the controls below. C-15 and C-16 need separate review;
+they are not passed just because the collector completes.
+
+![Evidence collection controls](docs/evidence-controls.svg)
+
+See [`controls.csv`](capstone/cybersecurity-governance/controls.csv) for the
+control descriptions, current status, and evidence paths.
+
 ## Team
 
 **Team Name:** 5

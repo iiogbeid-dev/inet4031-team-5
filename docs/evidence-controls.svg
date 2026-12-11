@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="565" viewBox="0 0 1100 565" role="img" aria-labelledby="title description">
+  <title id="title">Governance evidence controls</title>
+  <desc id="description">The evidence collector checks workload security, image vulnerabilities, identity and RBAC, network isolation, repository secrets and manifests, and evidence delivery. Branch protection and governance documents are reviewed separately.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #1d2b3c; }
+    .title { font-size: 27px; font-weight: 700; }
+    .subtitle { font-size: 15px; fill: #526276; }
+    .heading { font-size: 18px; font-weight: 700; }
+    .ids { font-size: 13px; font-weight: 700; fill: #2764a5; }
+    .body { font-size: 14px; fill: #3e4d60; }
+    .small { font-size: 13px; fill: #526276; }
+    .card { fill: #ffffff; stroke: #b7c5d5; stroke-width: 1.5; }
+    .review { fill: #fff7e6; stroke: #d3a94d; stroke-width: 1.5; }
+  </style>
+
+  <rect width="1100" height="565" fill="#f7f9fc"/>
+  <text class="title" x="35" y="43">Evidence collection: controls we check</text>
+  <text class="subtitle" x="35" y="69">The collector saves command output and scan reports in a timestamped evidence folder.</text>
+
+  <rect class="card" x="35" y="95" width="325" height="132" rx="13"/>
+  <text class="heading" x="55" y="124">Workload hardening</text>
+  <text class="ids" x="55" y="146">C-01 to C-04</text>
+  <text class="body" x="55" y="172">Flask security context:</text>
+  <text class="body" x="55" y="193">non-root, read-only, no escalation,</text>
+  <text class="body" x="55" y="214">drop Linux capabilities</text>
+
+  <rect class="card" x="387" y="95" width="325" height="132" rx="13"/>
+  <text class="heading" x="407" y="124">Image vulnerabilities</text>
+  <text class="ids" x="407" y="146">C-05</text>
+  <text class="body" x="407" y="172">Trivy scans the before and after</text>
+  <text class="body" x="407" y="193">Flask images for HIGH and</text>
+  <text class="body" x="407" y="214">CRITICAL findings</text>
+
+  <rect class="card" x="739" y="95" width="325" height="132" rx="13"/>
+  <text class="heading" x="759" y="124">Identity and RBAC</text>
+  <text class="ids" x="759" y="146">C-06 to C-09</text>
+  <text class="body" x="759" y="172">ServiceAccount, token settings,</text>
+  <text class="body" x="759" y="193">and kubectl auth can-i checks</text>
+
+  <rect class="card" x="35" y="245" width="325" height="132" rx="13"/>
+  <text class="heading" x="55" y="274">Network isolation</text>
+  <text class="ids" x="55" y="296">C-10 to C-12</text>
+  <text class="body" x="55" y="322">NetworkPolicies and database</text>
+  <text class="body" x="55" y="343">connection probes from the default</text>
+  <text class="body" x="55" y="364">and a separate namespace</text>
+
+  <rect class="card" x="387" y="245" width="325" height="132" rx="13"/>
+  <text class="heading" x="407" y="274">Secrets and manifests</text>
+  <text class="ids" x="407" y="296">C-13 to C-14</text>
+  <text class="body" x="407" y="322">Gitleaks scans Git history;</text>
+  <text class="body" x="407" y="343">Trivy and Checkov scan Kubernetes</text>
+  <text class="body" x="407" y="364">manifests</text>
+
+  <rect class="card" x="739" y="245" width="325" height="132" rx="13"/>
+  <text class="heading" x="759" y="274">Evidence run</text>
+  <text class="ids" x="759" y="296">C-17</text>
+  <text class="body" x="759" y="322">Collector creates a new,</text>
+  <text class="body" x="759" y="343">timestamped evidence folder;</text>
+  <text class="body" x="759" y="364">target runtime is under 5 minutes</text>
+
+  <rect class="review" x="35" y="400" width="1029" height="125" rx="13"/>
+  <text class="heading" x="55" y="431">Reviewed separately from collector results</text>
+  <text class="ids" x="55" y="459">C-15</text>
+  <text class="body" x="105" y="459">CI checks and default-branch protection evidence</text>
+  <text class="ids" x="565" y="459">C-16</text>
+  <text class="body" x="615" y="459">Three security policies and the risk register</text>
+  <text class="small" x="55" y="495">A completed scan can still have findings. Review reports and logs before marking a control as passing.</text>
+</svg>
