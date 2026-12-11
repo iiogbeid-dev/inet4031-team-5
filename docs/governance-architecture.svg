@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title description">
+  <title id="title">Team 5 governance environment</title>
+  <desc id="description">Traffic flows from the user through the k3d load balancer and nginx to Flask and PostgreSQL. Prometheus scrapes Flask metrics. The governance playbook builds and deploys the environment, and the evidence collector saves reports.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#43536b"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2764a5"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #182538; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 16px; fill: #506078; }
+      .section { font-size: 17px; font-weight: 700; fill: #334761; }
+      .node-title { font-size: 17px; font-weight: 700; }
+      .node-subtitle { font-size: 13px; fill: #506078; }
+      .edge-label { font-size: 13px; fill: #43536b; }
+      .cluster { fill: #edf4fc; stroke: #8aa8ca; stroke-width: 2; }
+      .node { fill: #ffffff; stroke: #7892b2; stroke-width: 1.5; }
+      .ops-node { fill: #ffffff; stroke: #7f91a9; stroke-width: 1.5; }
+      .controls { fill: #fff7e6; stroke: #d3a94d; stroke-width: 1.5; }
+      .evidence { fill: #e9f6ef; stroke: #74a887; stroke-width: 1.5; }
+      .line { fill: none; stroke: #43536b; stroke-width: 2.5; marker-end: url(#arrow); }
+      .line-blue { fill: none; stroke: #2764a5; stroke-width: 2.5; marker-end: url(#arrow-blue); }
+      .dashed { fill: none; stroke: #b28a37; stroke-width: 2; stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="620" fill="#f7f9fc"/>
+  <text class="title" x="40" y="48">Team 5 Governance Environment</text>
+  <text class="subtitle" x="40" y="75">Application traffic, monitoring, deployment, and evidence collection</text>
+
+  <rect class="cluster" x="175" y="100" width="990" height="315" rx="18"/>
+  <text class="section" x="198" y="132">team-5 k3d / K3s cluster</text>
+
+  <rect class="node" x="20" y="195" width="130" height="72" rx="12"/>
+  <text class="node-title" x="85" y="226" text-anchor="middle">User</text>
+  <text class="node-subtitle" x="85" y="248" text-anchor="middle">browser / client</text>
+
+  <rect class="node" x="205" y="190" width="150" height="82" rx="12"/>
+  <text class="node-title" x="280" y="222" text-anchor="middle">k3d load balancer</text>
+  <text class="node-subtitle" x="280" y="246" text-anchor="middle">host port 8095</text>
+
+  <rect class="node" x="400" y="190" width="145" height="82" rx="12"/>
+  <text class="node-title" x="472" y="225" text-anchor="middle">nginx</text>
+  <text class="node-subtitle" x="472" y="248" text-anchor="middle">service / pod</text>
+
+  <rect class="node" x="590" y="190" width="145" height="82" rx="12"/>
+  <text class="node-title" x="662" y="225" text-anchor="middle">Flask</text>
+  <text class="node-subtitle" x="662" y="248" text-anchor="middle">app / pods</text>
+
+  <rect class="node" x="780" y="190" width="155" height="82" rx="12"/>
+  <text class="node-title" x="857" y="225" text-anchor="middle">PostgreSQL</text>
+  <text class="node-subtitle" x="857" y="248" text-anchor="middle">database service</text>
+
+  <path class="line" d="M150 231 H199"/>
+  <text class="edge-label" x="174" y="216" text-anchor="middle">HTTP</text>
+  <path class="line" d="M355 231 H394"/>
+  <path class="line" d="M545 231 H584"/>
+  <path class="line" d="M735 231 H774"/>
+
+  <rect class="node" x="590" y="310" width="145" height="66" rx="12"/>
+  <text class="node-title" x="662" y="338" text-anchor="middle">Prometheus</text>
+  <text class="node-subtitle" x="662" y="359" text-anchor="middle">monitoring namespace</text>
+  <path class="line-blue" d="M662 305 V279"/>
+  <text class="edge-label" x="681" y="298">scrapes /metrics</text>
+
+  <rect class="controls" x="780" y="310" width="300" height="66" rx="12"/>
+  <text class="node-title" x="930" y="338" text-anchor="middle">RBAC + NetworkPolicies</text>
+  <text class="node-subtitle" x="930" y="359" text-anchor="middle">limit API and network access</text>
+  <path class="dashed" d="M820 310 L740 272"/>
+  <path class="dashed" d="M1010 310 L935 272"/>
+
+  <text class="section" x="40" y="455">Build and evidence workflow</text>
+
+  <rect class="ops-node" x="40" y="475" width="175" height="82" rx="12"/>
+  <text class="node-title" x="127" y="508" text-anchor="middle">GitHub repository</text>
+  <text class="node-subtitle" x="127" y="532" text-anchor="middle">app + manifests</text>
+
+  <rect class="ops-node" x="265" y="475" width="190" height="82" rx="12"/>
+  <text class="node-title" x="360" y="508" text-anchor="middle">Governance Ansible</text>
+  <text class="node-subtitle" x="360" y="532" text-anchor="middle">governance-run.yml</text>
+
+  <rect class="ops-node" x="505" y="475" width="195" height="82" rx="12"/>
+  <text class="node-title" x="602" y="508" text-anchor="middle">Build + deploy</text>
+  <text class="node-subtitle" x="602" y="532" text-anchor="middle">image + manifests</text>
+
+  <rect class="ops-node" x="750" y="475" width="195" height="82" rx="12"/>
+  <text class="node-title" x="847" y="508" text-anchor="middle">Checkpoint + collector</text>
+  <text class="node-subtitle" x="847" y="532" text-anchor="middle">checks live cluster</text>
+
+  <rect class="evidence" x="995" y="475" width="180" height="82" rx="12"/>
+  <text class="node-title" x="1085" y="508" text-anchor="middle">Evidence reports</text>
+  <text class="node-subtitle" x="1085" y="532" text-anchor="middle">timestamped folder</text>
+
+  <path class="line" d="M215 516 H259"/>
+  <path class="line" d="M455 516 H499"/>
+  <path class="line" d="M700 516 H744"/>
+  <path class="line" d="M945 516 H989"/>
+  <path class="line-blue" d="M602 469 V421"/>
+  <path class="line-blue" d="M847 469 V421"/>
+</svg>

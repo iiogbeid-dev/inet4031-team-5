@@ -7,6 +7,14 @@ observability, security hardening, and backup/recovery.
 
 **The full in-depth lab instructions for every week are in the "Wiki" tab of each week's lab repository.**
 
+## Environment at a glance
+
+![Team 5 governance environment architecture](docs/governance-architecture.svg)
+
+Users reach the app through nginx. Flask talks to PostgreSQL, while Prometheus
+scrapes Flask metrics. The Ansible playbook builds and deploys the environment;
+the evidence collector checks it and saves reports in the repository.
+
 ## Team
 
 **Team Name:** 5
